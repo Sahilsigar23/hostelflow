@@ -2,7 +2,8 @@
 
 import { Building2, KeyRound, ShieldAlert } from "lucide-react";
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useActionState, useState } from "react";
 import { loginAction, type AuthActionState } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
 import {
@@ -46,6 +47,19 @@ const DEMO_ACCOUNTS = [
 
 const INITIAL_STATE: AuthActionState = {};
 
+function InvitedNotice() {
+  const searchParams = useSearchParams();
+  if (searchParams.get("invited") !== "1") return null;
+  return (
+    <div
+      role="status"
+      className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/50 dark:text-emerald-200"
+    >
+      Invitation accepted. Sign in with your email and password.
+    </div>
+  );
+}
+
 export function LoginForm() {
   const [state, formAction, isPending] = useActionState(
     loginAction,
@@ -85,6 +99,9 @@ export function LoginForm() {
         </CardHeader>
         <CardContent>
           <form action={formAction} className="space-y-4">
+            <Suspense fallback={null}>
+              <InvitedNotice />
+            </Suspense>
             {state.error ? (
               <div
                 role="alert"

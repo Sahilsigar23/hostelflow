@@ -42,3 +42,12 @@ This file records work done in this repository. It does not invent test runs. Re
 - Implemented `prisma/seed.ts` (`npm run db:seed` via `jiti`) with idempotent demo data for `Aarav Residency` (2 properties, 5 role accounts).
 - Implemented `src/lib/db`, `src/lib/auth` (Auth.js v5 `Credentials` + `strategy: "jwt"` + `crypto.scrypt`), `src/lib/permissions` (DB `sessionVersion`, tenant, property, role, and resident guards separated cleanly from `next-auth` imports via `guards.ts` and `capabilities.ts`), `src/modules/auth/service.ts`, Server Actions (`src/app/actions/auth.ts`), `/login`, `/signup`, `/overview`, `/portal`, and `/api/health`.
 - Fixed Next.js 16 `cacheComponents` prerendering on auth routes via `connection()` inside `getAuthenticatedUser()`, added `trustHost: true` for local/preview hosts, and used relative `redirect("/login")` in `logoutAction()`.
+- Committed Phase 2 at `972f9db` (`feat: implement authentication and role permissions`).
+
+## Phase 3
+
+- Implemented `src/lib/validations/properties.ts`, `src/modules/organizations/service.ts`, `src/modules/properties/service.ts`, and `src/modules/organizations/staff-service.ts`.
+- Added Server Actions (`src/app/actions/organizations.ts`, `properties.ts`, `staff.ts`), accessible `Dialog` and `ToastBanner` primitives, `/settings`, `/properties`, `/properties/[id]`, `/staff`, and `/invite/[token]`, and enabled navigation links in `DashboardShell`.
+- Resolved Next.js 16 `cacheComponents` build requirement by awaiting `params` inside `<Suspense>` boundaries on `/invite/[token]` and `/properties/[id]`.
+- Fixed `<LoginForm>` Suspense remounting during client hydration by isolating `useSearchParams()` inside `<InvitedNotice />`, and increased `PrismaClient` `transactionOptions` timeout (`15s`) for multi-step transactions over remote Neon.
+- Wrote unit (`tests/unit/validations-org.test.ts`), integration (`tests/integration/properties-staff.test.ts`), and E2E (`tests/e2e/properties-staff.spec.ts`) tests; verified all checks, tests, and `next build` pass. Did not commit or push.

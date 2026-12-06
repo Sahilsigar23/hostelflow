@@ -35,6 +35,13 @@ interface NavItem {
   phaseNote?: string;
 }
 
+const READY_ROUTES = new Set([
+  "/overview",
+  "/properties",
+  "/staff",
+  "/settings",
+]);
+
 const NAV_ITEMS: NavItem[] = [
   { href: "/overview", label: "Overview", icon: LayoutDashboard },
   {
@@ -42,7 +49,6 @@ const NAV_ITEMS: NavItem[] = [
     label: "Properties",
     capability: "property:manage",
     icon: Building2,
-    phaseNote: "Phase 3",
   },
   {
     href: "/rooms",
@@ -91,14 +97,12 @@ const NAV_ITEMS: NavItem[] = [
     label: "Staff & Access",
     capability: "staff:manage",
     icon: ShieldCheck,
-    phaseNote: "Phase 3",
   },
   {
     href: "/settings",
     label: "Organization",
     capability: "org:manage",
     icon: Settings,
-    phaseNote: "Phase 3",
   },
 ];
 
@@ -166,7 +170,7 @@ export function DashboardShell({
             const Icon = item.icon;
             const active =
               pathname === item.href || pathname.startsWith(`${item.href}/`);
-            const isReady = item.href === "/overview";
+            const isReady = READY_ROUTES.has(item.href);
 
             if (!isReady) {
               return (
