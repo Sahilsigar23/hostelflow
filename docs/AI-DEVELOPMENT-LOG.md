@@ -65,3 +65,22 @@ This file records work done in this repository. It does not invent test runs. Re
 - Implemented `src/lib/validations/residents.ts`, `src/modules/residents/service.ts` (resumable onboarding, emergency contacts, last-4 ID metadata verification, optional portal login linking), and `src/modules/allocations/service.ts` (atomic `FOR UPDATE` row locking, `P2002` conflict handling, reservation/cancellation, rules-acknowledged check-in, and deadlock-free ordered-lock bed transfers preserving prior allocations on failure).
 - Added Server Actions (`src/app/actions/residents.ts`, `allocations.ts`), `/residents` directory, `/residents/[id]` workspace with stay timeline & allocation/transfer dialogs, and enabled `Residents` in `DashboardShell`.
 - Wrote unit (`tests/unit/validations-residents.test.ts`), integration (`tests/integration/allocations.test.ts`), and E2E (`tests/e2e/residents-allocations.spec.ts`) tests; deferred full suite execution to Phase 8 QA.
+
+## Phase 6
+
+- Implemented `src/lib/money.ts` (`decimal.js` `ROUND_HALF_UP` arithmetic, INR formatting, mid-month proration) and `src/lib/validations/finance.ts` (Zod schemas for cycles, invoice adjustments, payments, deposits, checkouts, and expenses).
+- Implemented transactional financial services: `src/modules/billing/service.ts` (idempotent monthly cycle generation with mid-month proration and line adjustments), `src/modules/payments/service.ts` (idempotent payment recording, explicit `PENDING`/`CONFIRMED`/`FAILED`/`REVERSED` transitions, segregated `SecurityDeposit` capture), `src/modules/ledger/service.ts` (append-only resident ledger separation of rent vs. deposit liability), `src/modules/checkout/service.ts` (notices, deductions, capped refunds, physical exit bed release), and `src/modules/expenses/service.ts`.
+- Added Server Actions (`billing.ts`, `payments.ts`, `checkout.ts`, `expenses.ts`), enabled `/billing`, `/payments`, `/checkout`, and `/expenses` in `DashboardShell`, added printable invoice & receipt views plus `/payments/ledger/[residentId]` and `/residents/[id]` ledger link.
+- Wrote unit (`tests/unit/money.test.ts`), integration (`tests/integration/finance.test.ts`), and E2E (`tests/e2e/finance.spec.ts`) tests; deferred full suite execution to Phase 8 QA.
+
+## Phase 7
+
+- Implemented `src/lib/validations/operations.ts` and domain services: `src/modules/maintenance/service.ts` (ticket intake, staff assignment, `TicketEvent` timeline, `MAINTENANCE` workflow transitions, and alert dispatch), `src/modules/notifications/service.ts` (property announcements and `(userId, dedupeKey)`-deduplicated rent reminders), and `src/modules/portal/service.ts` (resident-only scoped home, invoices/payments/ledger, printable copies, complaints + reopen workflow, inbox alerts, and masked ID documents).
+- Enabled `/maintenance` and `/announcements` in `DashboardShell`, enabled `/portal/*` sub-routes in `ResidentShell`, and created all Server Actions and App Router pages/views.
+- Wrote unit (`tests/unit/validations-operations.test.ts`), integration (`tests/integration/operations-portal.test.ts`), and E2E (`tests/e2e/operations-portal.spec.ts`) tests; deferred full suite execution to Phase 8 QA.
+
+## Phase 8 (Final QA & Reporting)
+
+- Implemented `src/modules/reports/service.ts` (`getOperationalAnalytics`, `generateReportCsv`, and `csvEscape` formula-injection neutralization), `src/app/api/exports/[type]/route.ts`, Recharts `src/components/dashboard/overview-charts.tsx`, updated `src/app/(dashboard)/overview/page.tsx`, enabled `/reports` in `DashboardShell`, and built `src/components/reports/reports-view.tsx` + `src/app/(dashboard)/reports/page.tsx`.
+- Hardened Prisma Neon connection timeouts in `src/lib/db/index.ts`, added `router.refresh()` state updates across `ResidentDetailView` actions, and finalized `README.md` with local setup and Vercel + Neon deployment instructions.
+- Authored Phase 8 tests (`tests/unit/reports-csv.test.ts`, `tests/integration/reports.test.ts`, `tests/e2e/reports-overview.spec.ts`) and verified full static checks, production build, Vitest unit/integration suites, and Playwright E2E suite.

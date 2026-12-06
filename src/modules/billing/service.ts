@@ -1,0 +1,479 @@
+import {
+  AllocationStatus,
+  InvoiceLineKind,
+  InvoiceStatus,
+  LedgerEntryType,
+  Prisma,
+} from "@prisma/client";
+import Decimal from "decimal.js";
+import { db } from "@/lib/db";
+import {
+  computeProratedRent,
+  formatMoneyString,
+  getMonthCycleBounds,
+  toDecimal,
+} from "@/lib/money";
+import {
+  ForbiddenError,
+  NotFoundError,
+  hasStaffCapability,
+  writeAuditLog,
+  type StaffContext,
+} from "@/lib/permissions/guards";
+import {
+  addInvoiceLineSchema,
+  generateBillingCycleSchema,
+  type AddInvoiceLineInput,
+  type GenerateBillingCycleInput,
+} from "@/lib/validations/finance";
+import { ConflictError } from "@/modules/auth/service";
+
+export async function listScopedInvoices(
+  ctx: StaffContext,
+  options?: { propertyId?: string },
+) {
+  if (!hasStaffCapability(ctx.role, "billing:read")) {
+    throw new ForbiddenError("Billing read permission required");
+  }
+
+  if (
+    options?.propertyId &&
+    !ctx.allowedPropertyIds.includes(options.propertyId)
+  ) {
+    throw new ForbiddenError("Property is outside your authorized scope");
+  }
+
+  const targetPropertyIds = options?.propertyId
+    ? [options.propertyId]
+    : ctx.allowedPropertyIds;
+
+  const [invoices, properties] = await Promise.all([
+    db.invoice.findMany({
+      where: {
+        organizationId: ctx.organization.id,
+        propertyId: { in: targetPropertyIds },
+      },
+      include: {
+        property: { select: { id: true, name: true } },
+        resident: {
+          select: { id: true, firstName: true, lastName: true, email: true },
+        },
+        lines: true,
+        allocations: {
+          where: { payment: { status: "CONFIRMED" } },
+          select: { amount: true },
+        },
+      },
+      orderBy: [{ periodStart: "desc" }, { createdAt: "desc" }],
+    }),
+    db.property.findMany({
+      where: {
+        organizationId: ctx.organization.id,
+        id: { in: ctx.allowedPropertyIds },
+        archivedAt: null,
+      },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
+
+  return {
+    properties,
+    invoices: invoices.map((inv) => {
+      const paidAmount = inv.allocations.reduce(
+        (sum, a) => sum.plus(toDecimal(a.amount)),
+        new Decimal(0),
+      );
+      const total = toDecimal(inv.total);
+      const balanceDue = total.minus(paidAmount);
+
+      return {
+        id: inv.id,
+        number: inv.number,
+        propertyId: inv.propertyId,
+        propertyName: inv.property.name,
+        residentId: inv.residentId,
+        residentName: `${inv.resident.firstName} ${inv.resident.lastName}`,
+        residentEmail: inv.resident.email,
+        periodStart: inv.periodStart.toISOString().slice(0, 10),
+        periodEnd: inv.periodEnd.toISOString().slice(0, 10),
+        status: inv.status,
+        subtotal: inv.subtotal.toString(),
+        total: inv.total.toString(),
+        paidAmount: formatMoneyString(paidAmount),
+        balanceDue: formatMoneyString(balanceDue.lt(0) ? 0 : balanceDue),
+        issuedAt: inv.issuedAt ? inv.issuedAt.toISOString() : null,
+        lines: inv.lines.map((l) => ({
+          id: l.id,
+          kind: l.kind,
+          description: l.description,
+          amount: l.amount.toString(),
+        })),
+      };
+    }),
+  };
+}
+
+export async function getScopedInvoiceDetail(
+  ctx: StaffContext,
+  invoiceId: string,
+) {
+  if (!hasStaffCapability(ctx.role, "billing:read")) {
+    throw new ForbiddenError("Billing read permission required");
+  }
+
+  const invoice = await db.invoice.findFirst({
+    where: {
+      id: invoiceId,
+      organizationId: ctx.organization.id,
+    },
+    include: {
+      organization: true,
+      property: true,
+      resident: true,
+      lines: true,
+      allocations: {
+        where: { payment: { status: "CONFIRMED" } },
+        include: { payment: true },
+      },
+    },
+  });
+
+  if (!invoice) {
+    throw new NotFoundError("Invoice not found");
+  }
+  if (!ctx.allowedPropertyIds.includes(invoice.propertyId)) {
+    throw new ForbiddenError(
+      "Invoice is outside your authorized property scope",
+    );
+  }
+
+  const paidAmount = invoice.allocations.reduce(
+    (sum, a) => sum.plus(toDecimal(a.amount)),
+    new Decimal(0),
+  );
+  const balanceDue = toDecimal(invoice.total).minus(paidAmount);
+
+  return {
+    id: invoice.id,
+    number: invoice.number,
+    organizationName: invoice.organization.name,
+    propertyName: invoice.property.name,
+    propertyAddress: `${invoice.property.addressLine}, ${invoice.property.city}, ${invoice.property.state} ${invoice.property.postalCode}`,
+    residentName: `${invoice.resident.firstName} ${invoice.resident.lastName}`,
+    residentEmail: invoice.resident.email,
+    residentPhone: invoice.resident.phone,
+    periodStart: invoice.periodStart.toISOString().slice(0, 10),
+    periodEnd: invoice.periodEnd.toISOString().slice(0, 10),
+    status: invoice.status,
+    subtotal: invoice.subtotal.toString(),
+    total: invoice.total.toString(),
+    paidAmount: formatMoneyString(paidAmount),
+    balanceDue: formatMoneyString(balanceDue.lt(0) ? 0 : balanceDue),
+    issuedAt: invoice.issuedAt ? invoice.issuedAt.toISOString() : null,
+    lines: invoice.lines.map((l) => ({
+      id: l.id,
+      kind: l.kind,
+      description: l.description,
+      amount: l.amount.toString(),
+    })),
+    payments: invoice.allocations.map((a) => ({
+      id: a.payment.id,
+      amountAllocated: a.amount.toString(),
+      method: a.payment.method,
+      receivedAt: a.payment.receivedAt
+        ? a.payment.receivedAt.toISOString()
+        : null,
+    })),
+  };
+}
+
+/**
+ * Generates recurring monthly rent invoices for all allocations overlapping [periodStart, periodEnd].
+ * Idempotent per (residentId, periodStart): re-running creates zero duplicates.
+ */
+export async function generateMonthlyInvoices(
+  ctx: StaffContext,
+  input: GenerateBillingCycleInput,
+): Promise<{ createdCount: number; skippedCount: number }> {
+  if (!hasStaffCapability(ctx.role, "billing:write")) {
+    throw new ForbiddenError("Billing write permission required");
+  }
+
+  const parsed = generateBillingCycleSchema.parse(input);
+  if (!ctx.allowedPropertyIds.includes(parsed.propertyId)) {
+    throw new ForbiddenError("Property is outside your authorized scope");
+  }
+
+  const { periodStart, periodEnd } = getMonthCycleBounds(
+    parsed.year,
+    parsed.month,
+  );
+  const monthLabel = `${parsed.year}-${String(parsed.month).padStart(2, "0")}`;
+
+  return db.$transaction(async (tx) => {
+    const property = await tx.property.findFirst({
+      where: {
+        id: parsed.propertyId,
+        organizationId: ctx.organization.id,
+        archivedAt: null,
+      },
+      select: { id: true, name: true },
+    });
+    if (!property) {
+      throw new NotFoundError("Active property not found");
+    }
+
+    const allocations = await tx.bedAllocation.findMany({
+      where: {
+        status: { in: [AllocationStatus.ACTIVE, AllocationStatus.ENDED] },
+        startDate: { lte: periodEnd },
+        OR: [{ endDate: null }, { endDate: { gte: periodStart } }],
+        bed: { propertyId: property.id },
+        resident: { organizationId: ctx.organization.id },
+      },
+      include: {
+        bed: { select: { code: true } },
+        resident: { select: { id: true, firstName: true, lastName: true } },
+      },
+      orderBy: { startDate: "asc" },
+    });
+
+    const byResident = new Map<string, typeof allocations>();
+    for (const alloc of allocations) {
+      const list = byResident.get(alloc.residentId) ?? [];
+      list.push(alloc);
+      byResident.set(alloc.residentId, list);
+    }
+
+    const existingInvoices = await tx.invoice.findMany({
+      where: {
+        organizationId: ctx.organization.id,
+        residentId: { in: Array.from(byResident.keys()) },
+        periodStart,
+      },
+      select: { residentId: true },
+    });
+    const existingSet = new Set(existingInvoices.map((i) => i.residentId));
+
+    let orgInvoiceSeq = await tx.invoice.count({
+      where: {
+        organizationId: ctx.organization.id,
+        periodStart,
+      },
+    });
+
+    let createdCount = 0;
+    let skippedCount = 0;
+
+    for (const [residentId, resAllocs] of byResident.entries()) {
+      if (existingSet.has(residentId)) {
+        skippedCount += 1;
+        continue;
+      }
+
+      const lineInputs: Array<{
+        kind: InvoiceLineKind;
+        description: string;
+        amount: string;
+      }> = [];
+      let totalDecimal = new Decimal(0);
+
+      for (const alloc of resAllocs) {
+        const prorated = computeProratedRent({
+          monthlyRent: alloc.monthlyRent.toString(),
+          cycleStart: periodStart,
+          cycleEnd: periodEnd,
+          activeStart: alloc.startDate,
+          activeEnd: alloc.endDate,
+        });
+
+        if (prorated.amount.lte(0)) {
+          continue;
+        }
+
+        totalDecimal = totalDecimal.plus(prorated.amount);
+        const daySuffix =
+          prorated.activeDays < prorated.totalDays
+            ? ` (prorated ${prorated.activeDays}/${prorated.totalDays} days)`
+            : "";
+
+        lineInputs.push({
+          kind: InvoiceLineKind.RENT,
+          description: `${monthLabel} Bed Rent (${alloc.bed.code})${daySuffix}`,
+          amount: formatMoneyString(prorated.amount),
+        });
+      }
+
+      if (lineInputs.length === 0 || totalDecimal.lte(0)) {
+        skippedCount += 1;
+        continue;
+      }
+
+      orgInvoiceSeq += 1;
+      const number = `INV-${monthLabel}-${String(orgInvoiceSeq).padStart(4, "0")}-${property.id.slice(-3).toUpperCase()}`;
+      const totalStr = formatMoneyString(totalDecimal);
+
+      try {
+        const invoice = await tx.invoice.create({
+          data: {
+            organizationId: ctx.organization.id,
+            propertyId: property.id,
+            residentId,
+            number,
+            periodStart,
+            periodEnd,
+            status: InvoiceStatus.ISSUED,
+            subtotal: totalStr,
+            total: totalStr,
+            issuedAt: new Date(),
+            lines: {
+              create: lineInputs,
+            },
+          },
+        });
+
+        await tx.ledgerEntry.create({
+          data: {
+            organizationId: ctx.organization.id,
+            residentId,
+            type: LedgerEntryType.CHARGE,
+            amount: totalStr,
+            memo: `Invoice ${invoice.number} (${monthLabel})`,
+            invoiceId: invoice.id,
+          },
+        });
+
+        createdCount += 1;
+      } catch (err) {
+        if (
+          err instanceof Prisma.PrismaClientKnownRequestError &&
+          err.code === "P2002"
+        ) {
+          skippedCount += 1;
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    await writeAuditLog(tx, {
+      organizationId: ctx.organization.id,
+      actorId: ctx.user.id,
+      action: "BILLING_CYCLE_GENERATED",
+      entityType: "Property",
+      entityId: property.id,
+      summary: `Generated ${createdCount} invoice(s) for ${property.name} (${monthLabel}); skipped ${skippedCount} existing.`,
+    });
+
+    return { createdCount, skippedCount };
+  });
+}
+
+/**
+ * Appends an adjustment/discount/fee line to an issued invoice without mutating prior lines,
+ * recomputes invoice total & status, and posts a corresponding append-only LedgerEntry.
+ */
+export async function addInvoiceLineAdjustment(
+  ctx: StaffContext,
+  input: AddInvoiceLineInput,
+) {
+  if (!hasStaffCapability(ctx.role, "billing:write")) {
+    throw new ForbiddenError("Billing write permission required");
+  }
+
+  const parsed = addInvoiceLineSchema.parse(input);
+
+  return db.$transaction(async (tx) => {
+    const invoice = await tx.invoice.findFirst({
+      where: {
+        id: parsed.invoiceId,
+        organizationId: ctx.organization.id,
+      },
+      include: {
+        lines: true,
+        allocations: {
+          where: { payment: { status: "CONFIRMED" } },
+          select: { amount: true },
+        },
+      },
+    });
+
+    if (!invoice) {
+      throw new NotFoundError("Invoice not found");
+    }
+    if (!ctx.allowedPropertyIds.includes(invoice.propertyId)) {
+      throw new ForbiddenError("Invoice is outside your authorized scope");
+    }
+    if (invoice.status === InvoiceStatus.VOID) {
+      throw new ConflictError("Cannot adjust a voided invoice.");
+    }
+
+    const rawAmt = toDecimal(parsed.amount);
+    const signedAmt =
+      parsed.kind === InvoiceLineKind.DISCOUNT ||
+      (parsed.kind === InvoiceLineKind.ADJUSTMENT &&
+        parsed.direction === "CREDIT")
+        ? rawAmt.negated()
+        : rawAmt;
+
+    const currentTotal = toDecimal(invoice.total);
+    const nextTotal = currentTotal.plus(signedAmt);
+    if (nextTotal.lt(0)) {
+      throw new ConflictError("Adjustment would make invoice total negative.");
+    }
+
+    const paidTotal = invoice.allocations.reduce(
+      (sum, a) => sum.plus(toDecimal(a.amount)),
+      new Decimal(0),
+    );
+
+    const nextStatus =
+      paidTotal.gte(nextTotal) && nextTotal.gt(0)
+        ? InvoiceStatus.PAID
+        : paidTotal.gt(0)
+          ? InvoiceStatus.PARTIALLY_PAID
+          : InvoiceStatus.ISSUED;
+
+    await tx.invoiceLine.create({
+      data: {
+        invoiceId: invoice.id,
+        kind: parsed.kind,
+        description: parsed.description,
+        amount: formatMoneyString(signedAmt),
+      },
+    });
+
+    const nextTotalStr = formatMoneyString(nextTotal);
+    const updated = await tx.invoice.update({
+      where: { id: invoice.id },
+      data: {
+        subtotal: nextTotalStr,
+        total: nextTotalStr,
+        status: nextStatus,
+      },
+    });
+
+    await tx.ledgerEntry.create({
+      data: {
+        organizationId: ctx.organization.id,
+        residentId: invoice.residentId,
+        type: LedgerEntryType.ADJUSTMENT,
+        amount: formatMoneyString(signedAmt),
+        memo: `${parsed.kind}: ${parsed.description} (${invoice.number})`,
+        invoiceId: invoice.id,
+      },
+    });
+
+    await writeAuditLog(tx, {
+      organizationId: ctx.organization.id,
+      actorId: ctx.user.id,
+      action: "INVOICE_ADJUSTED",
+      entityType: "Invoice",
+      entityId: invoice.id,
+      summary: `Adjusted ${invoice.number} by ₹${formatMoneyString(signedAmt)} (${parsed.description}).`,
+    });
+
+    return updated;
+  });
+}

@@ -1,74 +1,85 @@
 # HostelFlow
 
-Hostel and PG management for owners, staff, and residents. Phase 2 adds the database schema, migrations, demo seed, Auth.js v5 authentication, and server-enforced RBAC across staff and resident portals.
+Production-quality multi-tenant Hostel & PG Management SaaS built with Next.js App Router, TypeScript strict mode, Tailwind CSS, shadcn/ui, Prisma ORM, Neon PostgreSQL, Auth.js v5, `decimal.js`, Recharts, Vitest, and Playwright.
 
-The product specification is [hostel-management-prd.md](hostel-management-prd.md). Implementation notes live in [docs/](docs/).
+The product specification is [hostel-management-prd.md](hostel-management-prd.md) (Phase 1 commercial MVP: FR-01 through FR-17, excluding deferred FR-05 CSV import as documented in [docs/PRD-SUMMARY.md](docs/PRD-SUMMARY.md)).
 
-## Stack
+## Architecture & Core Modules
 
-- Next.js 16 App Router, React 19, TypeScript strict
-- Tailwind CSS 4 and shadcn/ui
-- PostgreSQL with Prisma 6 (schema has no models yet)
-- Auth.js 5 beta is installed and not configured
-- Zod, React Hook Form, decimal.js, and Recharts are installed for later phases
-- Vitest and Playwright
+- **Auth, Multi-Tenancy & RBAC**: Auth.js v5 (`Credentials` + JWT validated against `User.sessionVersion` and `Membership.status` in PostgreSQL on every request), 4 staff roles (`OWNER`, `ADMINISTRATOR`, `ACCOUNTANT`, `MAINTENANCE`) + Resident portal role, and property-level authorization (`PropertyAssignment`).
+- **Properties, Rooms & Inventory**: Organization setup, plan bed quotas, property billing/notice rules, staff invitations (`/invite/[token]`), Building -> Floor -> RoomType -> Room -> Bed hierarchy, and sellable vacancy derived from `BedAllocation` (`ACTIVE`/`RESERVED`) with independent `MAINTENANCE` bed locks.
+- **Residents & Bed Allocations**: Resumable onboarding, emergency contact, masked last-4 ID metadata, portal login linking, transactional `SELECT ... FOR UPDATE` + partial unique indexes preventing double/overlapping allocations, rules-acknowledged check-in, and atomic bed transfers.
+- **Billing, Payments, Ledger & Checkout**: `decimal.js` arithmetic (`NUMERIC(14,2)` INR), idempotent monthly cycle billing with mid-month proration, explicit payment confirmation lifecycle (`PENDING` / `CONFIRMED` / `FAILED` / `REVERSED`), `idempotencyKey` protection, append-only resident financial ledger, segregated `SecurityDeposit` liability, checkout notice/deductions/capped refunds, and operating expenses.
+- **Maintenance, Notifications & Resident Portal**: Work-order lifecycle with `TicketEvent` timelines, property announcements, `(userId, dedupeKey)`-deduplicated rent reminders, and a strictly isolated Resident Portal (`/portal`, `/portal/payments`, `/portal/complaints`, `/portal/notices`, `/portal/documents`).
+- **Operations Dashboard & CSV Exports**: Recharts bed occupancy and monthly cashflow visualizations (`/overview`), operational reporting (`/reports`), and formula-safe CSV downloads (`/api/exports/[type]`).
 
 ## Requirements
 
-- Node.js 20.12 or newer. This machine is Node 20.12.0. ESLint 10 prints an engine warning and prefers Node `^20.19`. Lint still runs here.
-- npm 10
+- Node.js 20.12 or newer
+- npm 10+
+- PostgreSQL database (Neon recommended)
 
-## Setup
+## Local Setup
 
 ```bash
 npm install
 cp .env.example .env
 ```
 
-Point `DATABASE_URL` and `DIRECT_URL` at your development Neon database (locally `/hostelflow_dev`, keeping any existing `neondb` database untouched). Do not commit `.env`.
+Set the environment variables in `.env` (never commit `.env`):
+
+- `DATABASE_URL` — Neon pooled PostgreSQL connection string
+- `DIRECT_URL` — Neon direct PostgreSQL connection string for Prisma migrations
+- `AUTH_SECRET` — Random 32+ byte secret (`openssl rand -base64 32`)
+- `NEXTAUTH_URL` — App base URL (`http://localhost:3000` locally)
+
+If branching or isolating a database in Neon, ensure `DATABASE_URL` and `DIRECT_URL` point to your target branch/database before migrating:
 
 ```bash
 npx prisma migrate deploy
 npm run db:seed
-```
-
-```bash
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
 
-## Scripts
-
-| Command                    | Purpose                          |
-| -------------------------- | -------------------------------- |
-| `npm run dev`              | Development server               |
-| `npm run build`            | Production build                 |
-| `npm run lint`             | ESLint                           |
-| `npm run format`           | Prettier write                   |
-| `npm run typecheck`        | `tsc --noEmit`                   |
-| `npm run test`             | Vitest unit tests                |
-| `npm run test:integration` | Vitest database/RBAC tests       |
-| `npm run test:e2e`         | Playwright E2E tests             |
-| `npm run db:validate`      | Validate `prisma/schema.prisma`  |
-| `npm run db:generate`      | Generate the Prisma client       |
-| `npm run db:seed`          | Seed demo organization and users |
-
 ## Demo Accounts (`npm run db:seed`)
 
-All seeded accounts use password `HostelFlow#2026` (development/assessment demo data only):
+All seeded accounts share password `HostelFlow#2026` (assessment demo data):
 
 | Role          | Email                           | Scope                                                               |
 | ------------- | ------------------------------- | ------------------------------------------------------------------- |
 | Owner         | `owner@aaravresidency.in`       | All properties (`Koramangala Boys PG`, `Indiranagar Studio Hostel`) |
 | Administrator | `admin@aaravresidency.in`       | `Koramangala Boys PG` only                                          |
-| Accountant    | `accountant@aaravresidency.in`  | Finance across both properties                                      |
-| Maintenance   | `maintenance@aaravresidency.in` | `Koramangala Boys PG` maintenance                                   |
-| Resident      | `resident1@aaravresidency.in`   | Resident portal (Rohan Verma, Bed `101-A`)                          |
+| Accountant    | `accountant@aaravresidency.in`  | Finance & reporting across both properties                          |
+| Maintenance   | `maintenance@aaravresidency.in` | `Koramangala Boys PG` maintenance queue                             |
+| Resident      | `resident1@aaravresidency.in`   | Resident portal (`Rohan Verma`, Bed `101-A`)                        |
 
-## Repository
+## Scripts
 
-Remote (not pushed in Phase 1): https://github.com/Sahilsigar23/hostelflow.git
+| Command                    | Purpose                                |
+| -------------------------- | -------------------------------------- |
+| `npm run dev`              | Start Next.js dev server               |
+| `npm run build`            | Run production build (`next build`)    |
+| `npm run lint`             | Run ESLint                             |
+| `npm run format:check`     | Check Prettier formatting              |
+| `npm run typecheck`        | Run TypeScript (`tsc --noEmit`)        |
+| `npm run test`             | Run Vitest unit tests (`tests/unit`)   |
+| `npm run test:integration` | Run Vitest DB/RBAC integration tests   |
+| `npm run test:e2e`         | Run Playwright E2E suite (`tests/e2e`) |
+| `npm run db:validate`      | Validate `prisma/schema.prisma`        |
+| `npm run db:generate`      | Generate Prisma Client                 |
+| `npm run db:seed`          | Seed demo organization and accounts    |
+
+## Vercel + Neon Deployment Checklist
+
+1. Provision a Neon PostgreSQL database and copy both the pooled (`DATABASE_URL`) and direct (`DIRECT_URL`) connection strings.
+2. Run `npx prisma migrate deploy` and optionally `npm run db:seed` against the production database.
+3. Import the GitHub repository into Vercel:
+   - Framework Preset: **Next.js**
+   - Build Command: `npx prisma generate && npm run build`
+   - Environment Variables: `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`, `NEXTAUTH_URL` (your `https://<project>.vercel.app` URL).
+4. Deploy and verify `GET /api/health` returns `200 OK` and role-based login redirects cleanly to `/overview` and `/portal`.
 
 ## Documentation
 

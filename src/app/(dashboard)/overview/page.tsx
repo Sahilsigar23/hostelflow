@@ -1,13 +1,10 @@
-import {
-  AllocationStatus,
-  BedStatus,
-  StaffRole,
-  TicketStatus,
-} from "@prisma/client";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { OverviewCharts } from "@/components/dashboard/overview-charts";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -15,12 +12,14 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { db } from "@/lib/db";
+import { formatINR } from "@/lib/money";
 import {
   ForbiddenError,
   getAuthenticatedUser,
+  hasStaffCapability,
   resolveStaffContextForUser,
 } from "@/lib/permissions";
+import { getOperationalAnalytics } from "@/modules/reports/service";
 
 export const metadata: Metadata = {
   title: "Overview | HostelFlow",
@@ -41,66 +40,9 @@ async function OverviewContent() {
     }
     throw err;
   }
-  const propertyIds = ctx.allowedPropertyIds;
 
-  const [beds, activeAllocations, openTickets] = await Promise.all([
-    db.bed.findMany({
-      where: {
-        propertyId: { in: propertyIds },
-        archivedAt: null,
-        property: { archivedAt: null },
-      },
-      select: {
-        id: true,
-        status: true,
-        propertyId: true,
-      },
-    }),
-    db.bedAllocation.findMany({
-      where: {
-        status: { in: [AllocationStatus.ACTIVE, AllocationStatus.RESERVED] },
-        bed: {
-          propertyId: { in: propertyIds },
-          archivedAt: null,
-        },
-      },
-      select: {
-        bedId: true,
-        status: true,
-      },
-    }),
-    db.ticket.count({
-      where: {
-        organizationId: ctx.organization.id,
-        propertyId: { in: propertyIds },
-        ...(ctx.role === StaffRole.MAINTENANCE
-          ? { assigneeId: ctx.user.id }
-          : {}),
-        status: {
-          in: [
-            TicketStatus.OPEN,
-            TicketStatus.ASSIGNED,
-            TicketStatus.IN_PROGRESS,
-            TicketStatus.REOPENED,
-          ],
-        },
-      },
-    }),
-  ]);
-
-  const allocatedBedIds = new Set(activeAllocations.map((a) => a.bedId));
-  const occupiedCount = activeAllocations.filter(
-    (a) => a.status === AllocationStatus.ACTIVE,
-  ).length;
-  const reservedCount = activeAllocations.filter(
-    (a) => a.status === AllocationStatus.RESERVED,
-  ).length;
-  const maintenanceCount = beds.filter(
-    (b) => b.status === BedStatus.MAINTENANCE,
-  ).length;
-  const sellableVacantCount = beds.filter(
-    (b) => b.status !== BedStatus.MAINTENANCE && !allocatedBedIds.has(b.id),
-  ).length;
+  const analytics = await getOperationalAnalytics(ctx);
+  const canViewReports = hasStaffCapability(ctx.role, "reports:read");
 
   return (
     <div className="space-y-6">
@@ -113,9 +55,20 @@ async function OverviewContent() {
             Scoped live metrics for {ctx.organization.name} ({ctx.role})
           </p>
         </div>
-        <Badge variant="outline">
-          Quota: {beds.length} / {ctx.organization.bedQuota} beds
-        </Badge>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline">
+            Quota: {analytics.totalBeds} / {ctx.organization.bedQuota} beds
+          </Badge>
+          {canViewReports ? (
+            <Link
+              className={buttonVariants({ size: "sm", variant: "outline" })}
+              href="/reports"
+            >
+              Reports &amp; CSV Exports
+            </Link>
+          ) : null}
+        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -134,38 +87,92 @@ async function OverviewContent() {
 
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Physical & Sellable Beds</CardDescription>
-            <CardTitle className="text-2xl">{beds.length}</CardTitle>
+            <CardDescription>Physical &amp; Sellable Beds</CardDescription>
+            <CardTitle className="text-2xl">{analytics.totalBeds}</CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
-            {sellableVacantCount} sellable vacant · {maintenanceCount}{" "}
-            maintenance
+            {analytics.sellableVacantCount} sellable vacant &middot;{" "}
+            {analytics.maintenanceCount} maintenance
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Active & Reserved Stays</CardDescription>
-            <CardTitle className="text-2xl">{occupiedCount}</CardTitle>
+            <CardDescription>Active &amp; Reserved Stays</CardDescription>
+            <CardTitle className="text-2xl">
+              {analytics.occupiedCount}
+            </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
-            {occupiedCount} occupied · {reservedCount} reserved (from
-            BedAllocation)
+            {analytics.occupiedCount} occupied &middot;{" "}
+            {analytics.reservedCount} reserved (from BedAllocation)
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Open Maintenance Tickets</CardDescription>
-            <CardTitle className="text-2xl">{openTickets}</CardTitle>
+            <CardTitle className="text-2xl">
+              {analytics.openTicketsCount}
+            </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
-            {ctx.role === StaffRole.MAINTENANCE
+            {ctx.role === "MAINTENANCE"
               ? "Assigned to you"
               : "Across your scoped properties"}
           </CardContent>
         </Card>
       </div>
+
+      {analytics.canViewFinance ? (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Total Billed Rent</CardDescription>
+              <CardTitle className="text-xl">
+                {formatINR(analytics.totalBilled)}
+              </CardTitle>
+            </CardHeader>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Confirmed Collections</CardDescription>
+              <CardTitle className="text-xl">
+                {formatINR(analytics.totalCollected)}
+              </CardTitle>
+            </CardHeader>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Outstanding Dues</CardDescription>
+              <CardTitle className="text-xl">
+                {formatINR(analytics.totalOutstandingDue)}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="text-xs text-muted-foreground">
+              {analytics.openDues.length} open invoice(s)
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription>Operating Expenses</CardDescription>
+              <CardTitle className="text-xl">
+                {formatINR(analytics.totalExpenses)}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="text-xs text-muted-foreground">
+              Deposits held separately:{" "}
+              {formatINR(analytics.totalSecurityDeposits)}
+            </CardContent>
+          </Card>
+        </div>
+      ) : null}
+
+      <OverviewCharts
+        canViewFinance={analytics.canViewFinance}
+        monthlyCashflow={analytics.monthlyCashflow}
+        occupancyByProperty={analytics.occupancyByProperty}
+      />
 
       <Card>
         <CardHeader>
@@ -184,8 +191,8 @@ async function OverviewContent() {
             <div className="grid gap-3 sm:grid-cols-2">
               {ctx.allowedProperties.map((property) => (
                 <div
-                  key={property.id}
                   className="rounded-lg border border-border bg-background p-4"
+                  key={property.id}
                 >
                   <p className="font-medium text-foreground">{property.name}</p>
                   <p className="mt-1 text-xs text-muted-foreground">
@@ -193,7 +200,7 @@ async function OverviewContent() {
                     {property.postalCode}
                   </p>
                   <p className="mt-2 text-xs text-muted-foreground">
-                    Billing day: {property.billingDay} · Notice:{" "}
+                    Billing day: {property.billingDay} &middot; Notice:{" "}
                     {property.noticePeriodDays} days
                   </p>
                 </div>

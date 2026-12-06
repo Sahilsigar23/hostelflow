@@ -82,3 +82,24 @@ Unit (`tests/unit/rooms-availability.test.ts`), integration (`tests/integration/
 Unit (`tests/unit/validations-residents.test.ts`), integration (`tests/integration/allocations.test.ts`), and E2E (`tests/e2e/residents-allocations.spec.ts`) tests were authored; full test suite execution and production build verification are deferred to Phase 8 QA per optimized workflow.
 
 - `npm run format:check`, `npm run lint`, and `npm run typecheck` run post-edit (Exit 0).
+
+## Phase 6 static checks (6 December 2026)
+
+Unit (`tests/unit/money.test.ts`), integration (`tests/integration/finance.test.ts`), and E2E (`tests/e2e/finance.spec.ts`) tests were authored; full test suite execution and production build verification are deferred to Phase 8 QA per optimized workflow.
+
+- `npm run format:check`, `npm run lint`, and `npm run typecheck` run post-edit (Exit 0).
+
+## Phase 7 static checks (6 December 2026)
+
+Unit (`tests/unit/validations-operations.test.ts`), integration (`tests/integration/operations-portal.test.ts`), and E2E (`tests/e2e/operations-portal.spec.ts`) tests were authored; full test suite execution and production build verification are deferred to Phase 8 QA per optimized workflow.
+
+- `npm run format:check`, `npm run lint`, and `npm run typecheck` run post-edit (Exit 0).
+
+## Phase 8 Final QA verification (6 December 2026)
+
+Full-suite verification across all Phases 1–8:
+
+- `npm test` (Vitest unit suite): 10 files passed, 25/25 tests passed (Exit 0).
+- `npm run test:integration` (Vitest DB/RBAC integration suite, sequential single-fork against Neon `hostelflow_dev`): 7 files passed, 20/20 tests passed (Exit 0).
+- `npm run format:check`, `npm run lint`, `npm run typecheck`, and `npm run build` (`next build`, 33 routes compiled): Exit 0.
+- `npm run test:e2e` (Playwright Chromium full suite): 16/16 tests passed (Exit 0).

@@ -2,6 +2,7 @@
 
 import { StaffRole } from "@prisma/client";
 import {
+  BarChart3,
   Building2,
   CreditCard,
   LayoutDashboard,
@@ -14,6 +15,8 @@ import {
   Wrench,
   X,
   BedDouble,
+  DoorOpen,
+  Wallet,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -40,6 +43,13 @@ const READY_ROUTES = new Set([
   "/properties",
   "/rooms",
   "/residents",
+  "/billing",
+  "/payments",
+  "/checkout",
+  "/expenses",
+  "/maintenance",
+  "/announcements",
+  "/reports",
   "/staff",
   "/settings",
 ]);
@@ -69,28 +79,42 @@ const NAV_ITEMS: NavItem[] = [
     label: "Billing & Invoices",
     capability: "billing:read",
     icon: Receipt,
-    phaseNote: "Phase 6",
   },
   {
     href: "/payments",
     label: "Payments & Ledger",
     capability: "billing:read",
     icon: CreditCard,
-    phaseNote: "Phase 6",
+  },
+  {
+    href: "/checkout",
+    label: "Checkout & Deposits",
+    capability: "billing:read",
+    icon: DoorOpen,
+  },
+  {
+    href: "/expenses",
+    label: "Expenses",
+    capability: "expenses:read",
+    icon: Wallet,
   },
   {
     href: "/maintenance",
     label: "Maintenance",
     capability: "maintenance:read",
     icon: Wrench,
-    phaseNote: "Phase 7",
   },
   {
     href: "/announcements",
     label: "Announcements",
     capability: "announcements:write",
     icon: Megaphone,
-    phaseNote: "Phase 7",
+  },
+  {
+    href: "/reports",
+    label: "Reports & Exports",
+    capability: "reports:read",
+    icon: BarChart3,
   },
   {
     href: "/staff",

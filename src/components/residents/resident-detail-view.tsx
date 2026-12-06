@@ -17,6 +17,7 @@ import {
   XCircle,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
   allocateOrReserveBedAction,
@@ -32,7 +33,7 @@ import {
   verifyResidentDocumentAction,
 } from "@/app/actions/residents";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -110,6 +111,7 @@ export function ResidentDetailView({
   canWriteResidents,
   canWriteAllocations,
 }: ResidentDetailViewProps) {
+  const router = useRouter();
   const [feedback, setFeedback] = useState<ActionFeedback>({});
   const [isPending, startTransition] = useTransition();
 
@@ -183,6 +185,9 @@ export function ResidentDetailView({
     startTransition(async () => {
       const res = await updateResidentAction(fd);
       setFeedback(res);
+      if (res.status === "success") {
+        router.refresh();
+      }
     });
   }
 
@@ -194,6 +199,7 @@ export function ResidentDetailView({
       setFeedback(res);
       if (res.status === "success") {
         setAllocateOpen(false);
+        router.refresh();
       }
     });
   }
@@ -209,6 +215,7 @@ export function ResidentDetailView({
       setFeedback(res);
       if (res.status === "success") {
         setCheckInOpen(false);
+        router.refresh();
       }
     });
   }
@@ -220,6 +227,7 @@ export function ResidentDetailView({
       setFeedback(res);
       if (res.status === "success") {
         setCancelResOpen(false);
+        router.refresh();
       }
     });
   }
@@ -233,6 +241,7 @@ export function ResidentDetailView({
       if (res.status === "success") {
         setTransferOpen(false);
         setTransferReason("");
+        router.refresh();
       }
     });
   }
@@ -247,6 +256,7 @@ export function ResidentDetailView({
         setDocOpen(false);
         setDocType("");
         setDocLastFour("");
+        router.refresh();
       }
     });
   }
@@ -262,6 +272,9 @@ export function ResidentDetailView({
         status,
       );
       setFeedback(res);
+      if (res.status === "success") {
+        router.refresh();
+      }
     });
   }
 
@@ -274,6 +287,7 @@ export function ResidentDetailView({
       if (res.status === "success") {
         setPortalOpen(false);
         setPortalPassword("");
+        router.refresh();
       }
     });
   }
@@ -304,6 +318,12 @@ export function ResidentDetailView({
         </div>
 
         <div className="flex flex-wrap gap-2">
+          <Link
+            className={buttonVariants({ variant: "outline" })}
+            href={`/payments/ledger/${resident.id}`}
+          >
+            <span>Financial ledger</span>
+          </Link>
           {canWriteResidents && !resident.hasPortalAccess ? (
             <Button
               type="button"

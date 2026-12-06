@@ -23,35 +23,39 @@ interface ResidentShellProps {
   children: ReactNode;
 }
 
-const PORTAL_NAV = [
+interface PortalNavItem {
+  href: string;
+  label: string;
+  icon: typeof Home;
+  ready: boolean;
+  phase?: string;
+}
+
+const PORTAL_NAV: PortalNavItem[] = [
   { href: "/portal", label: "Home", icon: Home, ready: true },
   {
     href: "/portal/payments",
     label: "Payments",
     icon: CreditCard,
-    ready: false,
-    phase: "Phase 7",
+    ready: true,
   },
   {
     href: "/portal/complaints",
     label: "Maintenance",
     icon: Wrench,
-    ready: false,
-    phase: "Phase 7",
+    ready: true,
   },
   {
     href: "/portal/notices",
     label: "Notices",
     icon: Megaphone,
-    ready: false,
-    phase: "Phase 7",
+    ready: true,
   },
   {
     href: "/portal/documents",
     label: "Documents",
     icon: FileText,
-    ready: false,
-    phase: "Phase 7",
+    ready: true,
   },
 ];
 
