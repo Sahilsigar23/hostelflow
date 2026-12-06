@@ -68,3 +68,11 @@ No allocation, billing, or authorization tests. Those belong to later phases.
 | `npm run test:integration` (`vitest run tests/integration`) | Exit 0 (2 files, 7 integration tests passed against `hostelflow_dev`, covering cross-property denial, archive protection, invite token lifecycle, and revocation `sessionVersion` invalidation).                                                                            |
 | `npm run test:e2e` (`playwright test`)                      | Combined run: 8/9 passed (`home.spec.ts` 1/1, `auth.spec.ts` 5/5, `properties-staff.spec.ts` 1/2 — #2 hit strict mode on `getByLabel("Password")` due to `<Activity mode="hidden">`). Fixed locator with `{ exact: true }`; rerun of `properties-staff.spec.ts` passed 2/2. |
 | `npm run build`                                             | Exit 0 (`next build` compiled and built all 14 routes).                                                                                                                                                                                                                     |
+
+## Phase 4 static checks (6 December 2026)
+
+Unit (`tests/unit/rooms-availability.test.ts`), integration (`tests/integration/rooms.test.ts`), and E2E (`tests/e2e/rooms.spec.ts`) tests were authored; full test suite execution and production build verification are deferred to Phase 8 QA per optimized workflow.
+
+- `npm run format:check`: Exit 0
+- `npm run lint`: Exit 0
+- `npm run typecheck`: Exit 0

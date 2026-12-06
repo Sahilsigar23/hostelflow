@@ -51,3 +51,10 @@ This file records work done in this repository. It does not invent test runs. Re
 - Resolved Next.js 16 `cacheComponents` build requirement by awaiting `params` inside `<Suspense>` boundaries on `/invite/[token]` and `/properties/[id]`.
 - Fixed `<LoginForm>` Suspense remounting during client hydration by isolating `useSearchParams()` inside `<InvitedNotice />`, and increased `PrismaClient` `transactionOptions` timeout (`15s`) for multi-step transactions over remote Neon.
 - Wrote unit (`tests/unit/validations-org.test.ts`), integration (`tests/integration/properties-staff.test.ts`), and E2E (`tests/e2e/properties-staff.spec.ts`) tests; verified all checks, tests, and `next build` pass. Did not commit or push.
+- Committed Phase 3 at `d85a2b4` (`feat: add organization and property management`).
+
+## Phase 4
+
+- Implemented `src/lib/validations/rooms.ts`, `src/modules/rooms/availability.ts` (pure canonical availability and physical vs. sellable bed metrics), `src/modules/rooms/service.ts` (cross-property floor/roomType checks, transactional `bedQuota` enforcement, independent `MAINTENANCE` blocking, and archival guards), and `src/app/actions/rooms.ts`.
+- Built `/rooms` (`src/app/(dashboard)/rooms/page.tsx` and `src/components/rooms/rooms-board.tsx`) with summary metrics, property/status/search filters, explicit state labels + colors, room/bed creation & edit modals, and maintenance/archival confirmation dialogs; enabled `/rooms` in `DashboardShell`.
+- Wrote unit (`tests/unit/rooms-availability.test.ts`), integration (`tests/integration/rooms.test.ts`), and E2E (`tests/e2e/rooms.spec.ts`) tests. Per optimized workflow, ran fast format, lint, and typecheck checks and deferred full test/build execution to Phase 8 QA.

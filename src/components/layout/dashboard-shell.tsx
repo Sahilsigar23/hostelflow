@@ -38,6 +38,7 @@ interface NavItem {
 const READY_ROUTES = new Set([
   "/overview",
   "/properties",
+  "/rooms",
   "/staff",
   "/settings",
 ]);
@@ -55,7 +56,6 @@ const NAV_ITEMS: NavItem[] = [
     label: "Rooms & Beds",
     capability: "rooms:read",
     icon: BedDouble,
-    phaseNote: "Phase 4",
   },
   {
     href: "/residents",
