@@ -39,6 +39,7 @@ const READY_ROUTES = new Set([
   "/overview",
   "/properties",
   "/rooms",
+  "/residents",
   "/staff",
   "/settings",
 ]);
@@ -62,7 +63,6 @@ const NAV_ITEMS: NavItem[] = [
     label: "Residents",
     capability: "residents:read",
     icon: Users,
-    phaseNote: "Phase 5",
   },
   {
     href: "/billing",

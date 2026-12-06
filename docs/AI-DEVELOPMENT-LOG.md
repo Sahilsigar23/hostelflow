@@ -58,3 +58,10 @@ This file records work done in this repository. It does not invent test runs. Re
 - Implemented `src/lib/validations/rooms.ts`, `src/modules/rooms/availability.ts` (pure canonical availability and physical vs. sellable bed metrics), `src/modules/rooms/service.ts` (cross-property floor/roomType checks, transactional `bedQuota` enforcement, independent `MAINTENANCE` blocking, and archival guards), and `src/app/actions/rooms.ts`.
 - Built `/rooms` (`src/app/(dashboard)/rooms/page.tsx` and `src/components/rooms/rooms-board.tsx`) with summary metrics, property/status/search filters, explicit state labels + colors, room/bed creation & edit modals, and maintenance/archival confirmation dialogs; enabled `/rooms` in `DashboardShell`.
 - Wrote unit (`tests/unit/rooms-availability.test.ts`), integration (`tests/integration/rooms.test.ts`), and E2E (`tests/e2e/rooms.spec.ts`) tests. Per optimized workflow, ran fast format, lint, and typecheck checks and deferred full test/build execution to Phase 8 QA.
+- Committed Phase 4 at `03d472f` (`feat: implement room and bed inventory`).
+
+## Phase 5
+
+- Implemented `src/lib/validations/residents.ts`, `src/modules/residents/service.ts` (resumable onboarding, emergency contacts, last-4 ID metadata verification, optional portal login linking), and `src/modules/allocations/service.ts` (atomic `FOR UPDATE` row locking, `P2002` conflict handling, reservation/cancellation, rules-acknowledged check-in, and deadlock-free ordered-lock bed transfers preserving prior allocations on failure).
+- Added Server Actions (`src/app/actions/residents.ts`, `allocations.ts`), `/residents` directory, `/residents/[id]` workspace with stay timeline & allocation/transfer dialogs, and enabled `Residents` in `DashboardShell`.
+- Wrote unit (`tests/unit/validations-residents.test.ts`), integration (`tests/integration/allocations.test.ts`), and E2E (`tests/e2e/residents-allocations.spec.ts`) tests; deferred full suite execution to Phase 8 QA.

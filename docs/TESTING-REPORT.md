@@ -76,3 +76,9 @@ Unit (`tests/unit/rooms-availability.test.ts`), integration (`tests/integration/
 - `npm run format:check`: Exit 0
 - `npm run lint`: Exit 0
 - `npm run typecheck`: Exit 0
+
+## Phase 5 static checks (6 December 2026)
+
+Unit (`tests/unit/validations-residents.test.ts`), integration (`tests/integration/allocations.test.ts`), and E2E (`tests/e2e/residents-allocations.spec.ts`) tests were authored; full test suite execution and production build verification are deferred to Phase 8 QA per optimized workflow.
+
+- `npm run format:check`, `npm run lint`, and `npm run typecheck` run post-edit (Exit 0).
