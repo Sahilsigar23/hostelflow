@@ -1,0 +1,45 @@
+# Testing report
+
+Phase 1 checks the toolchain, the placeholder page, and the database connection. There are no product rules yet. These results are from the commands run in this workspace on 6 December 2026. Node is v20.12.0.
+
+## Commands and results
+
+| Command                           | Result                                                                                                  |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `npx prettier --write .`          | Exit 0. Reformatted a few docs, `globals.css`, and `src/components/ui/button.tsx`.                      |
+| `npm run lint`                    | Exit 0. ESLint 10 prints an engine warning because it prefers Node `^20.19`. The lint itself completed. |
+| `npm run typecheck`               | Exit 0.                                                                                                 |
+| `npm run db:validate`             | Exit 0. Schema is valid. Validation used placeholder URLs in the shell, not the Neon password.          |
+| `npm run db:generate`             | Exit 0. Prisma Client 6.19.3 generated.                                                                 |
+| `npm test`                        | Exit 0 after a config fix. 1 file, 1 test passed (`cn` merges `px-2` and `px-4` to `px-4`).             |
+| `npx playwright install chromium` | Exit 0.                                                                                                 |
+| `npm run test:e2e`                | Exit 0 on the second and third runs. 1 test passed.                                                     |
+| `npm run build`                   | Exit 0. Next.js 16.5.0 compiled, typechecked, and prerendered `/` and `/_not-found`.                    |
+| Database `SELECT 1`               | Pooled `DATABASE_URL` and direct `DIRECT_URL` both returned `[{ "ok": 1 }]`. No tables were created.    |
+
+## Failures and fixes
+
+- The first `npm test` failed to load `vitest.config.ts`: `vite-tsconfig-paths` v6 is ESM-only, and Vitest 3 loads the config with `require()`. The config now sets the `@` alias with `path.resolve`, and `vite-tsconfig-paths` was uninstalled. The rerun passed.
+- The first Playwright run failed because port 3000 was already serving a different Next.js app (`Nemotron 3 nvidia`). That process was left running. Playwright now starts this app on port 3001 and does not reuse an existing server. The rerun passed.
+- Next.js warned that cross-origin dev requests from `127.0.0.1` were blocked. `allowedDevOrigins` includes `127.0.0.1`. The following Playwright run passed without that warning.
+- Passing the direct URL on the PowerShell command line split the value at `&channel_binding`. Prisma's own `.env` loader is not affected. The connection check was repeated from Node with the URL kept as one argument. Both hosts succeeded.
+- `npm install` of the dev tools failed once with `Cannot read properties of null (reading 'edgesOut')`. The next install completed.
+- `npm uninstall vite-tsconfig-paths` reported 7 audit findings (1 moderate, 4 high, 2 critical) in the dependency tree. `npm audit fix --force` was not run, because that flag can upgrade packages to breaking versions. No product code uses those paths yet.
+
+## Not run
+
+No allocation, billing, or authorization tests. Those belong to later phases.
+
+## Phase 1 re-verification (6 December 2026, 18:26 IST)
+
+| Command                     | Result                                                                                                                                       |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run format:check`      | Exit 0. All matched files use Prettier code style.                                                                                           |
+| `npm run lint`              | Exit 0 (`eslint .`).                                                                                                                         |
+| `npm run typecheck`         | Exit 0 (`tsc --noEmit`).                                                                                                                     |
+| `npm run db:validate`       | Exit 0 (`prisma/schema.prisma` with 35 models, 18 enums is valid).                                                                           |
+| `npm run db:generate`       | Exit 0 (`@prisma/client` v6.19.3 generated).                                                                                                 |
+| `npm test`                  | Exit 0 (`tests/unit/cn.test.ts`, 1 test passed).                                                                                             |
+| `npm run test:e2e`          | Exit 0 (`tests/e2e/home.spec.ts`, 1 passed on Chromium).                                                                                     |
+| `npm run build`             | Exit 0 (`next build` compiled and prerendered `/` and `/_not-found`).                                                                        |
+| `npx prisma migrate status` | Exit 1 (expected mismatch: local `20261206124000_init` unapplied; Neon `neondb` has `20261206091232_init` with 27 tables and existing rows). |

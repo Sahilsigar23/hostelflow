@@ -1,0 +1,35 @@
+# AI development log
+
+This file records work done in this repository. It does not invent test runs. Results are filled after the commands finish.
+
+## Planning
+
+- Read `hostel-management-prd.md` (FR-01 through FR-41, journeys, UI, non-functional requirements, roadmap).
+- Inspected the workspace. It contained only the PRD. It was not a git repository.
+- Proposed a commercial MVP inside FR-01–FR-17 and deferred FR-18–FR-41.
+- The plan was approved with refinements: keep that scope, document every deferred requirement, server-side authorization, decimal and idempotent money operations, database-level allocation integrity, demo data for two properties and five roles, resident accounts linked to resident rows, no extra dependencies, test each phase, and do not commit or push without confirmation.
+
+## Phase 1
+
+- Created the Next.js 16.5.0 app in this folder with `create-next-app` (`--ts --tailwind --eslint --app --src-dir --use-npm --disable-git`). The PRD was moved aside during scaffolding and restored.
+- `npm install next-auth@5` failed because that version tag does not exist. Installed `next-auth@5.0.0-beta.32` (`beta` dist-tag).
+- Prisma 7.10.1 was installed by default, then replaced with Prisma 6.19.3 and `@prisma/client` 6.19.3 because Prisma 7 requires a newer Node than v20.12.0.
+- A second `npm install` of the dev tools failed once with `Cannot read properties of null (reading 'edgesOut')`. The following install, which also downgraded Prisma, completed.
+- Initialized shadcn/ui with `npx shadcn@latest init --defaults --yes --no-monorepo`. It added the button component, `src/lib/utils.ts`, and CSS variables.
+- Wired Geist to `--font-sans`. The generated theme set `--font-sans: var(--font-sans)`, which does not point at the loaded font.
+- Set the light-theme primary and ring to a teal accent.
+- Added empty module folders, Prisma schema without models, `.env.example`, Vitest, Playwright, and docs.
+- Did not commit or push.
+
+- Stored the Neon pooled URL and the matching direct host (same credentials, host without `-pooler`) in `.env`. `.env` is gitignored. The password is not copied into docs or the example env file.
+- `SELECT 1` succeeded on both the pooled and direct hosts. The schema still has no models, and no migration was applied.
+- Lint, typecheck, unit test, Playwright, and `npm run build` passed. Details and the failed first attempts are in [TESTING-REPORT.md](TESTING-REPORT.md).
+- Did not commit or push.
+
+## Phase 1 Review & Repository Audit (6 December 2026, evening)
+
+- Inspected the full repository and verified that `prisma/schema.prisma` (35 models, 18 enums) and `prisma/migrations/20261206124000_init/migration.sql` were already drafted locally after the initial docs, while `src/lib/*`, `src/modules/*`, `prisma/seed.ts`, and product routes remain unimplemented.
+- Verified installed `@auth/core@0.41.3` (`next-auth@5.0.0-beta.32`): confirmed `Credentials` always writes an encrypted JWT cookie and never calls `adapter.createSession()`, so Phase 2 will use `Credentials` + `session: { strategy: "jwt" }` backed by server-side `User.sessionVersion` and `Membership.status` verification in PostgreSQL.
+- Ran read-only Neon inspection against `neondb`: found applied migration `20261206091232_init` and 27 tables containing existing rows from an earlier schema; documented a non-destructive reconciliation strategy before Phase 2.
+- Corrected entity counts (35 models, 18 enums) and documented the FR-05 PRD deviation across `docs/`.
+- Re-verified Prettier format check, ESLint, TypeScript (`tsc --noEmit`), `prisma validate`, `prisma generate`, Vitest, Playwright, and `next build`. Did not modify Neon or commit/push.

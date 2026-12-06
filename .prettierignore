@@ -1,0 +1,11 @@
+node_modules
+.next
+out
+build
+coverage
+test-results
+playwright-report
+blob-report
+package-lock.json
+hostel-management-prd.md
+next-env.d.ts
