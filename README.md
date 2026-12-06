@@ -1,6 +1,6 @@
 # HostelFlow
 
-Hostel and PG management for owners, staff, and residents. Phase 1 is the application foundation only: there are no accounts, properties, or billing screens yet.
+Hostel and PG management for owners, staff, and residents. Phase 2 adds the database schema, migrations, demo seed, Auth.js v5 authentication, and server-enforced RBAC across staff and resident portals.
 
 The product specification is [hostel-management-prd.md](hostel-management-prd.md). Implementation notes live in [docs/](docs/).
 
@@ -25,7 +25,12 @@ npm install
 cp .env.example .env
 ```
 
-Fill `DATABASE_URL` and `DIRECT_URL` before Phase 2 migrations. Do not commit `.env`. A local `.env` for Neon is already present on this machine and is ignored by Git. Both the pooled host and the direct host answered `SELECT 1`. No tables have been created.
+Point `DATABASE_URL` and `DIRECT_URL` at your development Neon database (locally `/hostelflow_dev`, keeping any existing `neondb` database untouched). Do not commit `.env`.
+
+```bash
+npx prisma migrate deploy
+npm run db:seed
+```
 
 ```bash
 npm run dev
@@ -35,19 +40,31 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## Scripts
 
-| Command               | Purpose                         |
-| --------------------- | ------------------------------- |
-| `npm run dev`         | Development server              |
-| `npm run build`       | Production build                |
-| `npm run lint`        | ESLint                          |
-| `npm run format`      | Prettier write                  |
-| `npm run typecheck`   | `tsc --noEmit`                  |
-| `npm run test`        | Vitest unit tests               |
-| `npm run test:e2e`    | Playwright                      |
-| `npm run db:validate` | Validate `prisma/schema.prisma` |
-| `npm run db:generate` | Generate the Prisma client      |
+| Command                    | Purpose                          |
+| -------------------------- | -------------------------------- |
+| `npm run dev`              | Development server               |
+| `npm run build`            | Production build                 |
+| `npm run lint`             | ESLint                           |
+| `npm run format`           | Prettier write                   |
+| `npm run typecheck`        | `tsc --noEmit`                   |
+| `npm run test`             | Vitest unit tests                |
+| `npm run test:integration` | Vitest database/RBAC tests       |
+| `npm run test:e2e`         | Playwright E2E tests             |
+| `npm run db:validate`      | Validate `prisma/schema.prisma`  |
+| `npm run db:generate`      | Generate the Prisma client       |
+| `npm run db:seed`          | Seed demo organization and users |
 
-`prisma/seed.ts` is a no-op. Demo data starts in Phase 2.
+## Demo Accounts (`npm run db:seed`)
+
+All seeded accounts use password `HostelFlow#2026` (development/assessment demo data only):
+
+| Role          | Email                           | Scope                                                               |
+| ------------- | ------------------------------- | ------------------------------------------------------------------- |
+| Owner         | `owner@aaravresidency.in`       | All properties (`Koramangala Boys PG`, `Indiranagar Studio Hostel`) |
+| Administrator | `admin@aaravresidency.in`       | `Koramangala Boys PG` only                                          |
+| Accountant    | `accountant@aaravresidency.in`  | Finance across both properties                                      |
+| Maintenance   | `maintenance@aaravresidency.in` | `Koramangala Boys PG` maintenance                                   |
+| Resident      | `resident1@aaravresidency.in`   | Resident portal (Rohan Verma, Bed `101-A`)                          |
 
 ## Repository
 

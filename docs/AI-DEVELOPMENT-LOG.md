@@ -33,3 +33,12 @@ This file records work done in this repository. It does not invent test runs. Re
 - Ran read-only Neon inspection against `neondb`: found applied migration `20261206091232_init` and 27 tables containing existing rows from an earlier schema; documented a non-destructive reconciliation strategy before Phase 2.
 - Corrected entity counts (35 models, 18 enums) and documented the FR-05 PRD deviation across `docs/`.
 - Re-verified Prettier format check, ESLint, TypeScript (`tsc --noEmit`), `prisma validate`, `prisma generate`, Vitest, Playwright, and `next build`. Did not modify Neon or commit/push.
+- Committed Phase 1 baseline at `063103f` (`chore: initialize Next.js application and tooling`).
+
+## Phase 2
+
+- Created isolated Neon database `hostelflow_dev` and pointed `.env` (`DATABASE_URL` and `DIRECT_URL`) at `/hostelflow_dev`, leaving `neondb` and its `20261206091232_init` tables/data untouched.
+- Applied `20261206124000_init` and created/applied `20261206184000_phase2_refinements_and_constraints` (adding `Expense.organizationId`/`createdById`, `Ticket.roomId`/`bedId`, `Notification.dedupeKey`, and partial unique indexes `BedAllocation_active_bed_unique` and `BedAllocation_active_resident_unique`).
+- Implemented `prisma/seed.ts` (`npm run db:seed` via `jiti`) with idempotent demo data for `Aarav Residency` (2 properties, 5 role accounts).
+- Implemented `src/lib/db`, `src/lib/auth` (Auth.js v5 `Credentials` + `strategy: "jwt"` + `crypto.scrypt`), `src/lib/permissions` (DB `sessionVersion`, tenant, property, role, and resident guards separated cleanly from `next-auth` imports via `guards.ts` and `capabilities.ts`), `src/modules/auth/service.ts`, Server Actions (`src/app/actions/auth.ts`), `/login`, `/signup`, `/overview`, `/portal`, and `/api/health`.
+- Fixed Next.js 16 `cacheComponents` prerendering on auth routes via `connection()` inside `getAuthenticatedUser()`, added `trustHost: true` for local/preview hosts, and used relative `redirect("/login")` in `logoutAction()`.

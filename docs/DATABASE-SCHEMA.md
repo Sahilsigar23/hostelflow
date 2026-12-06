@@ -2,7 +2,18 @@
 
 ## Current schema
 
-`prisma/schema.prisma` defines **35 models** and **18 enums** for the PostgreSQL datasource (`DATABASE_URL` pooled + `DIRECT_URL` direct). A local initial migration exists at `prisma/migrations/20261206124000_init/migration.sql`, and it has **not** been applied to Neon yet.
+`prisma/schema.prisma` defines **35 models** and **18 enums** for the PostgreSQL datasource (`DATABASE_URL` pooled + `DIRECT_URL` direct).
+
+Two migrations are applied to the isolated `hostelflow_dev` Neon database:
+
+1. `20261206124000_init` — initial 35 tables, 18 enums, indexes, and foreign keys.
+2. `20261206184000_phase2_refinements_and_constraints` — `Expense.organizationId`/`createdById`, `Ticket.roomId`/`bedId`, `Notification.dedupeKey`, and PostgreSQL partial unique indexes `BedAllocation_active_bed_unique` and `BedAllocation_active_resident_unique` (`WHERE "status" IN ('RESERVED', 'ACTIVE')`).
+
+## Neon database isolation (`hostelflow_dev` vs `neondb`)
+
+On 6 December 2026, read-only inspection showed that `neondb` held an earlier `20261206091232_init` schema with 27 tables and existing rows. To keep `neondb` completely untouched, Phase 2 created a separate Neon database `hostelflow_dev` on the same PostgreSQL cluster and updated `.env` (`DATABASE_URL` and `DIRECT_URL`) to target `/hostelflow_dev`.
+
+`prisma/seed.ts` is idempotent (`npm run db:seed`) and seeds 1 organization (`Aarav Residency`), 2 properties (`Koramangala Boys PG`, `Indiranagar Studio Hostel`), buildings/floors/rooms/beds, 5 role logins, sample allocations, invoices, payments, ledger entries, deposits, expenses, tickets, announcements, and audit logs.
 
 ### Implemented Prisma models (35) and enums (18)
 
