@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -75,6 +76,39 @@ async function PortalContent() {
           </Link>
         </div>
       </div>
+
+      <Card className="overflow-hidden">
+        <div className="grid items-center md:grid-cols-12">
+          <div className="md:col-span-4">
+            <Image
+              alt={ctx.property.name}
+              className="h-40 w-full object-cover md:h-full"
+              height={280}
+              src="/images/courtyard-reception.jpg"
+              width={480}
+            />
+          </div>
+          <div className="p-5 md:col-span-8">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="success">Active Residency</Badge>
+              <span className="text-xs text-muted-foreground">
+                {ctx.organization.name}
+              </span>
+            </div>
+            <h2 className="mt-2 text-lg font-semibold text-foreground">
+              {ctx.property.name}
+            </h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {ctx.property.addressLine}, {ctx.property.city},{" "}
+              {ctx.property.state} {ctx.property.postalCode}
+            </p>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Monthly billing runs on day {ctx.property.billingDay} &middot;{" "}
+              Standard notice period: {ctx.property.noticePeriodDays} days
+            </p>
+          </div>
+        </div>
+      </Card>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>

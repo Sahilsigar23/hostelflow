@@ -67,52 +67,68 @@ export function ResidentShell({
   children,
 }: ResidentShellProps) {
   const pathname = usePathname();
+  const initials = residentName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase();
 
   return (
-    <div className="flex min-h-screen flex-col bg-muted/30">
-      <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+    <div className="flex min-h-screen flex-col bg-background">
+      <header className="sticky top-0 z-30 bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-950 text-white shadow-sm">
+        <div className="flex h-16 w-full items-center justify-between gap-4 border-b border-white/10 px-4 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/35">
               <BedDouble className="size-4" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold text-foreground">
+                <span className="truncate text-sm font-semibold tracking-tight text-white sm:text-base">
                   HostelFlow Resident
                 </span>
-                <Badge variant="outline">{residentStatus}</Badge>
+                <Badge className="border-emerald-400/35 bg-emerald-500/20 text-[11px] font-semibold text-emerald-100">
+                  {residentStatus}
+                </Badge>
               </div>
-              <p className="text-xs text-muted-foreground">
-                {organizationName} · {propertyName}
+              <p className="truncate text-xs text-emerald-100/80">
+                {organizationName} &middot; {propertyName}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="hidden text-sm font-medium text-foreground sm:inline">
-              {residentName}
-            </span>
-            <div className="w-28">
-              <SignOutButton />
+          <div className="flex shrink-0 items-center gap-3">
+            <div className="hidden items-center gap-2 sm:flex">
+              <span className="flex size-7 items-center justify-center rounded-full bg-emerald-500/25 text-[11px] font-semibold text-emerald-100 ring-1 ring-emerald-400/35">
+                {initials || "RS"}
+              </span>
+              <span className="text-sm font-medium text-white">
+                {residentName}
+              </span>
+            </div>
+            <div className="shrink-0">
+              <SignOutButton className="w-auto px-3 text-emerald-100 hover:bg-white/10 hover:text-white" />
             </div>
           </div>
         </div>
 
         <nav
           aria-label="Resident navigation"
-          className="mx-auto flex max-w-5xl items-center gap-1 overflow-x-auto px-4 pb-2 sm:px-6"
+          className="flex h-12 w-full items-center gap-1.5 overflow-x-auto bg-slate-950/35 px-4 sm:px-6 lg:px-8"
         >
           {PORTAL_NAV.map((item) => {
             const Icon = item.icon;
-            const active = pathname === item.href;
+            const active =
+              pathname === item.href ||
+              (item.href !== "/portal" && pathname.startsWith(`${item.href}/`));
 
             if (!item.ready) {
               return (
                 <span
                   key={item.href}
                   aria-disabled="true"
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground/70"
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-white/50"
                 >
                   <Icon className="size-3.5" />
                   <span>{item.label}</span>
@@ -126,10 +142,10 @@ export function ResidentShell({
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
+                  "inline-flex h-8 shrink-0 items-center gap-2 rounded-lg px-3.5 text-xs font-medium transition-all",
                   active
-                    ? "bg-primary/10 text-primary"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                    ? "bg-white text-emerald-950 font-semibold shadow-2xs"
+                    : "text-emerald-100/90 hover:bg-white/10 hover:text-white",
                 )}
               >
                 <Icon className="size-3.5" />
@@ -140,7 +156,7 @@ export function ResidentShell({
         </nav>
       </header>
 
-      <main className="mx-auto w-full max-w-5xl flex-1 p-4 sm:p-6">
+      <main className="w-full flex-1 px-4 py-6 sm:px-6 lg:px-8">
         {children}
       </main>
     </div>

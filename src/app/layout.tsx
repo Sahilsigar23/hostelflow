@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "HostelFlow",
+  title: "HostelFlow | Hostel & PG Management SaaS",
   description:
-    "Hostel and PG management for owners, staff, and residents. Setup is in progress.",
+    "Multi-tenant Hostel & PG operations platform with bed allocation, recurring INR billing, append-only ledgers, maintenance workflows, and a resident self-service portal.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -24,7 +24,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="flex min-h-full flex-col">{children}</body>
     </html>
   );
 }
