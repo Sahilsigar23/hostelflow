@@ -36,6 +36,10 @@ export interface PropertyDetailData {
   billingDay: number;
   noticePeriodDays: number;
   defaultDeposit: string;
+  lateFeeType: "NONE" | "FIXED" | "PERCENTAGE";
+  lateFeeGraceDays: number;
+  lateFeeValue: string;
+  lateFeeCap: string;
   archivedAt: string | null;
   roomsCount: number;
   bedsCount: number;
@@ -94,6 +98,10 @@ export function PropertyDetailView({
     billingDay: String(property.billingDay),
     noticePeriodDays: String(property.noticePeriodDays),
     defaultDeposit: property.defaultDeposit,
+    lateFeeType: property.lateFeeType,
+    lateFeeGraceDays: String(property.lateFeeGraceDays),
+    lateFeeValue: property.lateFeeValue,
+    lateFeeCap: property.lateFeeCap,
   });
 
   const [newBuildingName, setNewBuildingName] = useState("");
@@ -334,6 +342,86 @@ export function PropertyDetailView({
                     setPolicyForm((f) => ({
                       ...f,
                       defaultDeposit: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="detail-late-fee-type">Late fee mode</Label>
+                <select
+                  id="detail-late-fee-type"
+                  name="lateFeeType"
+                  disabled={isArchived}
+                  value={policyForm.lateFeeType}
+                  onChange={(e) =>
+                    setPolicyForm((f) => ({
+                      ...f,
+                      lateFeeType: e.target.value as
+                        "NONE" | "FIXED" | "PERCENTAGE",
+                    }))
+                  }
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <option value="NONE">Disabled (None)</option>
+                  <option value="FIXED">Fixed INR</option>
+                  <option value="PERCENTAGE">Percentage (%)</option>
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="detail-late-fee-grace">
+                  Grace period (days)
+                </Label>
+                <Input
+                  id="detail-late-fee-grace"
+                  name="lateFeeGraceDays"
+                  type="number"
+                  min={0}
+                  max={30}
+                  required
+                  disabled={isArchived}
+                  value={policyForm.lateFeeGraceDays}
+                  onChange={(e) =>
+                    setPolicyForm((f) => ({
+                      ...f,
+                      lateFeeGraceDays: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="detail-late-fee-value">
+                  {policyForm.lateFeeType === "PERCENTAGE"
+                    ? "Late fee rate (%)"
+                    : "Late fee amount (₹)"}
+                </Label>
+                <Input
+                  id="detail-late-fee-value"
+                  name="lateFeeValue"
+                  required
+                  disabled={isArchived}
+                  value={policyForm.lateFeeValue}
+                  onChange={(e) =>
+                    setPolicyForm((f) => ({
+                      ...f,
+                      lateFeeValue: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="detail-late-fee-cap">
+                  Late fee cap (₹, 0 = no cap)
+                </Label>
+                <Input
+                  id="detail-late-fee-cap"
+                  name="lateFeeCap"
+                  required
+                  disabled={isArchived}
+                  value={policyForm.lateFeeCap}
+                  onChange={(e) =>
+                    setPolicyForm((f) => ({
+                      ...f,
+                      lateFeeCap: e.target.value,
                     }))
                   }
                 />

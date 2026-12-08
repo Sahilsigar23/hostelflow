@@ -407,11 +407,20 @@ export async function getOperationalAnalytics(
 export type ExportReportType =
   "occupancy" | "dues" | "collections" | "expenses";
 
-export async function generateReportCsv(
+export interface TabularReportData {
+  baseFilename: string;
+  sheetName: string;
+  title: string;
+  subtitle: string;
+  headers: string[];
+  rows: Array<Array<unknown>>;
+}
+
+export async function getReportTabularData(
   ctx: StaffContext,
   type: ExportReportType,
   options?: { propertyId?: string },
-): Promise<{ filename: string; csv: string }> {
+): Promise<TabularReportData> {
   if (!hasStaffCapability(ctx.role, "reports:read")) {
     throw new ForbiddenError("Report export permission required");
   }
@@ -425,6 +434,9 @@ export async function generateReportCsv(
   const targetPropertyIds = options?.propertyId
     ? [options.propertyId]
     : ctx.allowedPropertyIds;
+  const scopeLabel = options?.propertyId
+    ? `Organization: ${ctx.organization.name} | Filtered Property`
+    : `Organization: ${ctx.organization.name} | All Authorized Properties`;
 
   if (type === "occupancy") {
     const beds = await db.bed.findMany({
@@ -477,21 +489,22 @@ export async function generateReportCsv(
     });
 
     return {
-      filename: "hostelflow-occupancy.csv",
-      csv: buildCsvDocument(
-        [
-          "Property",
-          "Building",
-          "Floor",
-          "Room",
-          "Room Type",
-          "Bed Code",
-          "Status",
-          "Monthly Rent (INR)",
-          "Current Resident",
-        ],
-        rows,
-      ),
+      baseFilename: "hostelflow-occupancy",
+      sheetName: "Occupancy",
+      title: "HostelFlow - Occupancy & Bed Inventory",
+      subtitle: scopeLabel,
+      headers: [
+        "Property",
+        "Building",
+        "Floor",
+        "Room",
+        "Room Type",
+        "Bed Code",
+        "Status",
+        "Monthly Rent (INR)",
+        "Current Resident",
+      ],
+      rows,
     };
   }
 
@@ -509,20 +522,21 @@ export async function generateReportCsv(
     ]);
 
     return {
-      filename: "hostelflow-dues.csv",
-      csv: buildCsvDocument(
-        [
-          "Invoice #",
-          "Property",
-          "Resident",
-          "Cycle Start",
-          "Status",
-          "Billed (INR)",
-          "Paid (INR)",
-          "Balance Due (INR)",
-        ],
-        rows,
-      ),
+      baseFilename: "hostelflow-dues",
+      sheetName: "Open Dues",
+      title: "HostelFlow - Defaulters & Outstanding Dues",
+      subtitle: scopeLabel,
+      headers: [
+        "Invoice #",
+        "Property",
+        "Resident",
+        "Cycle Start",
+        "Status",
+        "Billed (INR)",
+        "Paid (INR)",
+        "Balance Due (INR)",
+      ],
+      rows,
     };
   }
 
@@ -556,21 +570,22 @@ export async function generateReportCsv(
     ]);
 
     return {
-      filename: "hostelflow-collections.csv",
-      csv: buildCsvDocument(
-        [
-          "Date",
-          "Property",
-          "Resident",
-          "Method",
-          "Status",
-          "Amount (INR)",
-          "Applied Invoices",
-          "Idempotency Key",
-          "Note",
-        ],
-        rows,
-      ),
+      baseFilename: "hostelflow-collections",
+      sheetName: "Collections",
+      title: "HostelFlow - Payment Collections Ledger",
+      subtitle: scopeLabel,
+      headers: [
+        "Date",
+        "Property",
+        "Resident",
+        "Method",
+        "Status",
+        "Amount (INR)",
+        "Applied Invoices",
+        "Idempotency Key",
+        "Note",
+      ],
+      rows,
     };
   }
 
@@ -597,18 +612,31 @@ export async function generateReportCsv(
   ]);
 
   return {
-    filename: "hostelflow-expenses.csv",
-    csv: buildCsvDocument(
-      [
-        "Spent On",
-        "Property",
-        "Category",
-        "Vendor",
-        "Amount (INR)",
-        "Logged By",
-        "Note",
-      ],
-      rows,
-    ),
+    baseFilename: "hostelflow-expenses",
+    sheetName: "Expenses",
+    title: "HostelFlow - Operating Expenses Register",
+    subtitle: scopeLabel,
+    headers: [
+      "Spent On",
+      "Property",
+      "Category",
+      "Vendor",
+      "Amount (INR)",
+      "Logged By",
+      "Note",
+    ],
+    rows,
+  };
+}
+
+export async function generateReportCsv(
+  ctx: StaffContext,
+  type: ExportReportType,
+  options?: { propertyId?: string },
+): Promise<{ filename: string; csv: string }> {
+  const report = await getReportTabularData(ctx, type, options);
+  return {
+    filename: `${report.baseFilename}.csv`,
+    csv: buildCsvDocument(report.headers, report.rows),
   };
 }

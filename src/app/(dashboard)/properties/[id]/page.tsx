@@ -48,6 +48,10 @@ async function PropertyDetailContent({
       billingDay: property.billingDay,
       noticePeriodDays: property.noticePeriodDays,
       defaultDeposit: property.defaultDeposit.toString(),
+      lateFeeType: property.lateFeeType,
+      lateFeeGraceDays: property.lateFeeGraceDays,
+      lateFeeValue: property.lateFeeValue.toString(),
+      lateFeeCap: (property.lateFeeCap ?? 0).toString(),
       archivedAt: property.archivedAt
         ? property.archivedAt.toISOString()
         : null,

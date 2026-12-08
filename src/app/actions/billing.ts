@@ -7,6 +7,7 @@ import type { ActionFeedback } from "@/app/actions/organizations";
 import { requireStaffContext } from "@/lib/permissions";
 import {
   addInvoiceLineAdjustment,
+  applyLateFeesForProperty,
   generateMonthlyInvoices,
 } from "@/modules/billing/service";
 
@@ -80,5 +81,34 @@ export async function addInvoiceLineAdjustmentAction(
     };
   } catch (err) {
     return parseError(err, "Could not save invoice adjustment.");
+  }
+}
+
+export async function applyLateFeesAction(
+  formData: FormData,
+): Promise<ActionFeedback> {
+  try {
+    const propertyId = String(formData.get("propertyId") ?? "");
+    const asOfRaw = String(formData.get("asOfDate") ?? "").trim();
+    const ctx = await requireStaffContext({
+      capability: "billing:write",
+      propertyId,
+    });
+
+    const result = await applyLateFeesForProperty(ctx, {
+      propertyId,
+      asOfDate: asOfRaw || undefined,
+    });
+
+    revalidatePath("/billing");
+    revalidatePath("/payments");
+    revalidatePath("/overview");
+
+    return {
+      status: "success",
+      message: `Applied late fees to ${result.appliedCount} overdue invoice(s) (INR ${result.totalFeeApplied} total); skipped ${result.skippedCount}.`,
+    };
+  } catch (err) {
+    return parseError(err, "Could not apply late fees.");
   }
 }

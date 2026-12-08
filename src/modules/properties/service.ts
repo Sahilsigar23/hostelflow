@@ -142,6 +142,10 @@ export async function createProperty(ctx: StaffContext, input: PropertyInput) {
         billingDay: parsed.billingDay,
         noticePeriodDays: parsed.noticePeriodDays,
         defaultDeposit: parsed.defaultDeposit,
+        lateFeeType: parsed.lateFeeType,
+        lateFeeGraceDays: parsed.lateFeeGraceDays,
+        lateFeeValue: parsed.lateFeeValue,
+        lateFeeCap: parsed.lateFeeCap,
       },
     });
 
@@ -197,6 +201,10 @@ export async function updateProperty(
         billingDay: parsed.billingDay,
         noticePeriodDays: parsed.noticePeriodDays,
         defaultDeposit: parsed.defaultDeposit,
+        lateFeeType: parsed.lateFeeType,
+        lateFeeGraceDays: parsed.lateFeeGraceDays,
+        lateFeeValue: parsed.lateFeeValue,
+        lateFeeCap: parsed.lateFeeCap,
       },
     });
 

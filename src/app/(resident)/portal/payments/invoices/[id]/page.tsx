@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Download } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -55,7 +55,17 @@ async function ResidentInvoicePrintContent({
           <ArrowLeft className="mr-2 h-4 w-4" />
           Back to Payments
         </Link>
-        <PrintButton label="Print / Save Invoice" />
+        <div className="flex items-center gap-2">
+          <a
+            className={buttonVariants({ size: "sm", variant: "outline" })}
+            download
+            href={`/api/invoices/${invoice.id}/pdf`}
+          >
+            <Download className="mr-2 h-4 w-4" />
+            Download PDF
+          </a>
+          <PrintButton label="Print / Save Invoice" />
+        </div>
       </div>
 
       <Card className="print:border-none print:shadow-none">

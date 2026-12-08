@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { buildReportPdfBuffer } from "@/lib/exports/report-pdf";
+import { buildReportXlsxBuffer } from "@/lib/exports/report-xlsx";
 import {
   ForbiddenError,
   requireStaffContext,
   UnauthorizedError,
 } from "@/lib/permissions";
 import {
-  generateReportCsv,
+  buildCsvDocument,
+  getReportTabularData,
   type ExportReportType,
 } from "@/modules/reports/service";
 
@@ -16,6 +19,8 @@ const VALID_TYPES = new Set<ExportReportType>([
   "expenses",
 ]);
 
+const VALID_FORMATS = new Set(["csv", "xlsx", "pdf"]);
+
 export async function GET(
   request: NextRequest,
   context: { params: Promise<{ type: string }> },
@@ -25,6 +30,16 @@ export async function GET(
     if (!VALID_TYPES.has(type as ExportReportType)) {
       return NextResponse.json(
         { error: "Unsupported report export type." },
+        { status: 400 },
+      );
+    }
+
+    const format = (
+      request.nextUrl.searchParams.get("format") ?? "csv"
+    ).toLowerCase();
+    if (!VALID_FORMATS.has(format)) {
+      return NextResponse.json(
+        { error: "Unsupported export format. Use csv, xlsx, or pdf." },
         { status: 400 },
       );
     }
@@ -40,18 +55,45 @@ export async function GET(
       propertyId,
     });
 
-    const { filename, csv } = await generateReportCsv(
-      ctx,
-      type as ExportReportType,
-      { propertyId },
-    );
+    const report = await getReportTabularData(ctx, type as ExportReportType, {
+      propertyId,
+    });
 
+    if (format === "xlsx") {
+      const xlsxBytes = await buildReportXlsxBuffer(report);
+      return new NextResponse(Buffer.from(xlsxBytes), {
+        status: 200,
+        headers: {
+          "Content-Type":
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "Content-Disposition": `attachment; filename="${report.baseFilename}.xlsx"`,
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
+
+    if (format === "pdf") {
+      const pdfBytes = await buildReportPdfBuffer(report);
+      return new NextResponse(Buffer.from(pdfBytes), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `attachment; filename="${report.baseFilename}.pdf"`,
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
+
+    const csv = buildCsvDocument(report.headers, report.rows);
     return new NextResponse(csv, {
       status: 200,
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${filename}"`,
-        "Cache-Control": "no-store",
+        "Content-Disposition": `attachment; filename="${report.baseFilename}.csv"`,
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch (err) {

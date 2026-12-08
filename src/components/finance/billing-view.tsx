@@ -1,12 +1,21 @@
 "use client";
 
 import { InvoiceLineKind, InvoiceStatus } from "@prisma/client";
-import { PlusCircle, Printer, ReceiptText, Search, Wallet } from "lucide-react";
+import {
+  ClockAlert,
+  Download,
+  PlusCircle,
+  Printer,
+  ReceiptText,
+  Search,
+  Wallet,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import {
   addInvoiceLineAdjustmentAction,
+  applyLateFeesAction,
   generateMonthlyInvoicesAction,
 } from "@/app/actions/billing";
 import type { ActionFeedback } from "@/app/actions/organizations";
@@ -40,6 +49,7 @@ export interface InvoiceRowItem {
   residentEmail: string;
   periodStart: string;
   periodEnd: string;
+  dueDate: string | null;
   status: InvoiceStatus;
   subtotal: string;
   total: string;
@@ -83,6 +93,7 @@ export function BillingView({
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [search, setSearch] = useState("");
   const [cycleOpen, setCycleOpen] = useState(false);
+  const [lateFeeOpen, setLateFeeOpen] = useState(false);
   const [adjustInvoice, setAdjustInvoice] = useState<InvoiceRowItem | null>(
     null,
   );
@@ -150,6 +161,18 @@ export function BillingView({
     });
   }
 
+  function handleApplyLateFees(formData: FormData) {
+    setFeedback({});
+    startTransition(async () => {
+      const res = await applyLateFeesAction(formData);
+      setFeedback(res);
+      if (res.status === "success") {
+        setLateFeeOpen(false);
+        router.refresh();
+      }
+    });
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -172,10 +195,20 @@ export function BillingView({
             Payments &amp; Ledger
           </Link>
           {canWrite && properties.length > 0 ? (
-            <Button onClick={() => setCycleOpen(true)} size="sm">
-              <PlusCircle className="mr-2 h-4 w-4" />
-              Generate Monthly Cycle
-            </Button>
+            <>
+              <Button
+                onClick={() => setLateFeeOpen(true)}
+                size="sm"
+                variant="outline"
+              >
+                <ClockAlert className="mr-2 h-4 w-4" />
+                Apply Late Fees
+              </Button>
+              <Button onClick={() => setCycleOpen(true)} size="sm">
+                <PlusCircle className="mr-2 h-4 w-4" />
+                Generate Monthly Cycle
+              </Button>
+            </>
           ) : null}
         </div>
       </div>
@@ -307,6 +340,11 @@ export function BillingView({
                       </td>
                       <td className="py-3 pr-4 text-xs text-muted-foreground">
                         {inv.periodStart} to {inv.periodEnd}
+                        {inv.dueDate ? (
+                          <div className="mt-0.5 text-[11px]">
+                            Due: {inv.dueDate}
+                          </div>
+                        ) : null}
                       </td>
                       <td className="py-3 pr-4">
                         <Badge variant={STATUS_BADGE[inv.status]}>
@@ -341,6 +379,17 @@ export function BillingView({
                             <Printer className="mr-1 h-3.5 w-3.5" />
                             Print
                           </Link>
+                          <a
+                            className={buttonVariants({
+                              size: "sm",
+                              variant: "outline",
+                            })}
+                            download
+                            href={`/api/invoices/${inv.id}/pdf`}
+                          >
+                            <Download className="mr-1 h-3.5 w-3.5" />
+                            PDF
+                          </a>
                           {canWrite && inv.status !== InvoiceStatus.VOID ? (
                             <Button
                               onClick={() => setAdjustInvoice(inv)}
@@ -502,6 +551,54 @@ export function BillingView({
             </div>
           </form>
         ) : null}
+      </Dialog>
+
+      <Dialog
+        description="Evaluates overdue ISSUED and PARTIALLY_PAID invoices using the property's due date, grace period, and cap without compounding existing fees."
+        onClose={() => setLateFeeOpen(false)}
+        open={lateFeeOpen}
+        title="Apply Late Fees"
+      >
+        <form action={handleApplyLateFees} className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="latefee-property">Property</Label>
+            <select
+              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              defaultValue={properties[0]?.id}
+              id="latefee-property"
+              name="propertyId"
+              required
+            >
+              {properties.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="latefee-asof">Evaluation date</Label>
+            <Input
+              defaultValue={now.toISOString().slice(0, 10)}
+              id="latefee-asof"
+              name="asOfDate"
+              required
+              type="date"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              onClick={() => setLateFeeOpen(false)}
+              type="button"
+              variant="outline"
+            >
+              Cancel
+            </Button>
+            <Button disabled={isPending} type="submit">
+              {isPending ? "Applying..." : "Apply Late Fees"}
+            </Button>
+          </div>
+        </form>
       </Dialog>
     </div>
   );

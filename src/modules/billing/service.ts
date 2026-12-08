@@ -2,6 +2,7 @@ import {
   AllocationStatus,
   InvoiceLineKind,
   InvoiceStatus,
+  LateFeeType,
   LedgerEntryType,
   Prisma,
 } from "@prisma/client";
@@ -11,6 +12,7 @@ import {
   computeProratedRent,
   formatMoneyString,
   getMonthCycleBounds,
+  minMoney,
   toDecimal,
 } from "@/lib/money";
 import {
@@ -22,11 +24,63 @@ import {
 } from "@/lib/permissions/guards";
 import {
   addInvoiceLineSchema,
+  applyLateFeesSchema,
   generateBillingCycleSchema,
   type AddInvoiceLineInput,
+  type ApplyLateFeesInput,
   type GenerateBillingCycleInput,
 } from "@/lib/validations/finance";
 import { ConflictError } from "@/modules/auth/service";
+
+export function computeInvoiceDueDate(
+  periodStart: Date,
+  billingDay: number,
+): Date {
+  const year = periodStart.getUTCFullYear();
+  const month = periodStart.getUTCMonth();
+  const lastDayOfMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const clampedDay = Math.min(
+    Math.max(1, Math.trunc(billingDay)),
+    lastDayOfMonth,
+  );
+  return new Date(Date.UTC(year, month, clampedDay));
+}
+
+export function computeLateFeeAmount(params: {
+  lateFeeType: LateFeeType;
+  lateFeeValue: Decimal.Value;
+  lateFeeCap?: Decimal.Value | null;
+  nonFeeBilledTotal: Decimal.Value;
+  paidAmount: Decimal.Value;
+  currentBalanceDue: Decimal.Value;
+}): Decimal {
+  if (params.lateFeeType === LateFeeType.NONE) {
+    return new Decimal(0);
+  }
+  const rateOrFixed = toDecimal(params.lateFeeValue);
+  if (rateOrFixed.lte(0)) {
+    return new Decimal(0);
+  }
+  const balanceDue = toDecimal(params.currentBalanceDue);
+  const nonFeePrincipalRemaining = toDecimal(params.nonFeeBilledTotal).minus(
+    toDecimal(params.paidAmount),
+  );
+  if (balanceDue.lte(0) || nonFeePrincipalRemaining.lte(0)) {
+    return new Decimal(0);
+  }
+
+  let rawFee: Decimal;
+  if (params.lateFeeType === LateFeeType.FIXED) {
+    rawFee = rateOrFixed;
+  } else {
+    rawFee = nonFeePrincipalRemaining.mul(rateOrFixed).div(100);
+  }
+
+  const cap = toDecimal(params.lateFeeCap ?? 0);
+  const boundedFee = cap.gt(0) ? minMoney(rawFee, cap) : rawFee;
+  const rounded = boundedFee.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+  return rounded.gt(0) ? rounded : new Decimal(0);
+}
 
 export async function listScopedInvoices(
   ctx: StaffContext,
@@ -97,6 +151,7 @@ export async function listScopedInvoices(
         residentEmail: inv.resident.email,
         periodStart: inv.periodStart.toISOString().slice(0, 10),
         periodEnd: inv.periodEnd.toISOString().slice(0, 10),
+        dueDate: inv.dueDate ? inv.dueDate.toISOString().slice(0, 10) : null,
         status: inv.status,
         subtotal: inv.subtotal.toString(),
         total: inv.total.toString(),
@@ -165,6 +220,9 @@ export async function getScopedInvoiceDetail(
     residentPhone: invoice.resident.phone,
     periodStart: invoice.periodStart.toISOString().slice(0, 10),
     periodEnd: invoice.periodEnd.toISOString().slice(0, 10),
+    dueDate: invoice.dueDate
+      ? invoice.dueDate.toISOString().slice(0, 10)
+      : null,
     status: invoice.status,
     subtotal: invoice.subtotal.toString(),
     total: invoice.total.toString(),
@@ -280,11 +338,15 @@ export async function generateMonthlyInvoices(
         organizationId: ctx.organization.id,
         archivedAt: null,
       },
-      select: { id: true, name: true },
+      select: { id: true, name: true, billingDay: true },
     });
     if (!property) {
       throw new NotFoundError("Active property not found");
     }
+    const cycleDueDate = computeInvoiceDueDate(
+      periodStart,
+      property.billingDay,
+    );
 
     const allocations = await tx.bedAllocation.findMany({
       where: {
@@ -404,6 +466,7 @@ export async function generateMonthlyInvoices(
             number,
             periodStart,
             periodEnd,
+            dueDate: cycleDueDate,
             status: InvoiceStatus.ISSUED,
             subtotal: item.totalStr,
             total: item.totalStr,
@@ -557,4 +620,235 @@ export async function addInvoiceLineAdjustment(
 
     return updated;
   });
+}
+
+function isInvoiceDedupeConflict(err: unknown): boolean {
+  if (!(err instanceof Prisma.PrismaClientKnownRequestError)) return false;
+  if (err.code !== "P2002") return false;
+  const target = err.meta?.target;
+  if (Array.isArray(target)) {
+    return target.includes("invoiceId") && target.includes("dedupeKey");
+  }
+  if (typeof target === "string") {
+    return target.includes("invoiceId") && target.includes("dedupeKey");
+  }
+  return false;
+}
+
+/**
+ * Applies configured property late fees once per overdue invoice whose persisted
+ * dueDate + lateFeeGraceDays has elapsed, without compounding previously added fees.
+ */
+export async function applyLateFeesForProperty(
+  ctx: StaffContext,
+  input: ApplyLateFeesInput,
+): Promise<{
+  appliedCount: number;
+  skippedCount: number;
+  totalFeeApplied: string;
+}> {
+  if (!hasStaffCapability(ctx.role, "billing:write")) {
+    throw new ForbiddenError("Billing write permission required");
+  }
+
+  const parsed = applyLateFeesSchema.parse(input);
+  if (!ctx.allowedPropertyIds.includes(parsed.propertyId)) {
+    throw new ForbiddenError("Property is outside your authorized scope");
+  }
+
+  const now = new Date();
+  const asOfDay = parsed.asOfDate
+    ? new Date(`${parsed.asOfDate}T00:00:00.000Z`)
+    : new Date(
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+      );
+
+  const property = await db.property.findFirst({
+    where: {
+      id: parsed.propertyId,
+      organizationId: ctx.organization.id,
+      archivedAt: null,
+    },
+    select: {
+      id: true,
+      name: true,
+      billingDay: true,
+      lateFeeType: true,
+      lateFeeGraceDays: true,
+      lateFeeValue: true,
+      lateFeeCap: true,
+    },
+  });
+  if (!property) {
+    throw new NotFoundError("Active property not found");
+  }
+
+  if (
+    property.lateFeeType === LateFeeType.NONE ||
+    toDecimal(property.lateFeeValue).lte(0)
+  ) {
+    throw new ConflictError(
+      "Configure a late fee mode (FIXED or PERCENTAGE) and positive value on this property before applying late fees.",
+    );
+  }
+
+  const candidates = await db.invoice.findMany({
+    where: {
+      organizationId: ctx.organization.id,
+      propertyId: property.id,
+      status: { in: [InvoiceStatus.ISSUED, InvoiceStatus.PARTIALLY_PAID] },
+    },
+    select: { id: true, dueDate: true, periodStart: true },
+  });
+
+  let appliedCount = 0;
+  let skippedCount = 0;
+  let totalAppliedDecimal = new Decimal(0);
+
+  for (const candidate of candidates) {
+    const effectiveDueDate =
+      candidate.dueDate ??
+      computeInvoiceDueDate(candidate.periodStart, property.billingDay);
+    const dueUtcMidnight = new Date(
+      Date.UTC(
+        effectiveDueDate.getUTCFullYear(),
+        effectiveDueDate.getUTCMonth(),
+        effectiveDueDate.getUTCDate(),
+      ),
+    );
+    const graceCutoff = new Date(
+      dueUtcMidnight.getTime() + property.lateFeeGraceDays * 86_400_000,
+    );
+
+    if (asOfDay.getTime() <= graceCutoff.getTime()) {
+      skippedCount += 1;
+      continue;
+    }
+
+    try {
+      const outcome = await db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${candidate.id} FOR UPDATE`;
+
+        const invoice = await tx.invoice.findFirst({
+          where: {
+            id: candidate.id,
+            organizationId: ctx.organization.id,
+          },
+          include: {
+            lines: true,
+            allocations: {
+              where: { payment: { status: "CONFIRMED" } },
+              select: { amount: true },
+            },
+          },
+        });
+
+        if (
+          !invoice ||
+          (invoice.status !== InvoiceStatus.ISSUED &&
+            invoice.status !== InvoiceStatus.PARTIALLY_PAID)
+        ) {
+          return { applied: false as const, fee: new Decimal(0) };
+        }
+
+        const alreadyCharged = invoice.lines.some(
+          (l) => l.dedupeKey === "LATE_FEE",
+        );
+        if (alreadyCharged) {
+          return { applied: false as const, fee: new Decimal(0) };
+        }
+
+        const paidAmount = invoice.allocations.reduce(
+          (sum, a) => sum.plus(toDecimal(a.amount)),
+          new Decimal(0),
+        );
+        const currentTotal = toDecimal(invoice.total);
+        const currentBalanceDue = currentTotal.minus(paidAmount);
+        const nonFeeBilledTotal = invoice.lines
+          .filter((l) => l.kind !== InvoiceLineKind.FEE)
+          .reduce((sum, l) => sum.plus(toDecimal(l.amount)), new Decimal(0));
+
+        const fee = computeLateFeeAmount({
+          lateFeeType: property.lateFeeType,
+          lateFeeValue: property.lateFeeValue,
+          lateFeeCap: property.lateFeeCap ?? 0,
+          nonFeeBilledTotal,
+          paidAmount,
+          currentBalanceDue,
+        });
+
+        if (fee.lte(0)) {
+          return { applied: false as const, fee: new Decimal(0) };
+        }
+
+        const feeStr = formatMoneyString(fee);
+        const nextTotal = currentTotal.plus(fee);
+        const nextTotalStr = formatMoneyString(nextTotal);
+        const nextStatus = paidAmount.gt(0)
+          ? InvoiceStatus.PARTIALLY_PAID
+          : InvoiceStatus.ISSUED;
+
+        await tx.invoiceLine.create({
+          data: {
+            invoiceId: invoice.id,
+            kind: InvoiceLineKind.FEE,
+            dedupeKey: "LATE_FEE",
+            description: `Late fee (overdue past ${dueUtcMidnight.toISOString().slice(0, 10)} + ${property.lateFeeGraceDays}d grace)`,
+            amount: feeStr,
+          },
+        });
+
+        await tx.invoice.update({
+          where: { id: invoice.id },
+          data: {
+            ...(invoice.dueDate ? {} : { dueDate: dueUtcMidnight }),
+            subtotal: nextTotalStr,
+            total: nextTotalStr,
+            status: nextStatus,
+          },
+        });
+
+        await tx.ledgerEntry.create({
+          data: {
+            organizationId: ctx.organization.id,
+            residentId: invoice.residentId,
+            type: LedgerEntryType.CHARGE,
+            amount: feeStr,
+            memo: `Late fee on ${invoice.number} (${property.name})`,
+            invoiceId: invoice.id,
+          },
+        });
+
+        await writeAuditLog(tx, {
+          organizationId: ctx.organization.id,
+          actorId: ctx.user.id,
+          action: "LATE_FEE_APPLIED",
+          entityType: "Invoice",
+          entityId: invoice.id,
+          summary: `Applied INR ${feeStr} late fee to ${invoice.number}.`,
+        });
+
+        return { applied: true as const, fee };
+      });
+
+      if (outcome.applied) {
+        appliedCount += 1;
+        totalAppliedDecimal = totalAppliedDecimal.plus(outcome.fee);
+      } else {
+        skippedCount += 1;
+      }
+    } catch (err) {
+      if (isInvoiceDedupeConflict(err)) {
+        skippedCount += 1;
+        continue;
+      }
+      throw err;
+    }
+  }
+
+  return {
+    appliedCount,
+    skippedCount,
+    totalFeeApplied: formatMoneyString(totalAppliedDecimal),
+  };
 }

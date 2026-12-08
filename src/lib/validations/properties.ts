@@ -60,6 +60,15 @@ export const propertySchema = z.object({
     .min(0, "Notice period cannot be negative")
     .max(90, "Notice period cannot exceed 90 days"),
   defaultDeposit: nonNegativeDecimalString,
+  lateFeeType: z.enum(["NONE", "FIXED", "PERCENTAGE"]).default("NONE"),
+  lateFeeGraceDays: z.coerce
+    .number()
+    .int()
+    .min(0, "Grace days cannot be negative")
+    .max(30, "Grace days cannot exceed 30 days")
+    .default(5),
+  lateFeeValue: nonNegativeDecimalString.default("0"),
+  lateFeeCap: nonNegativeDecimalString.default("0"),
 });
 
 export const createBuildingSchema = z.object({
@@ -137,7 +146,7 @@ export const acceptInviteSchema = z.object({
 });
 
 export type UpdateOrganizationInput = z.infer<typeof updateOrganizationSchema>;
-export type PropertyInput = z.infer<typeof propertySchema>;
+export type PropertyInput = z.input<typeof propertySchema>;
 export type CreateBuildingInput = z.infer<typeof createBuildingSchema>;
 export type CreateFloorInput = z.infer<typeof createFloorSchema>;
 export type InviteStaffInput = z.infer<typeof inviteStaffSchema>;

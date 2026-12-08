@@ -209,6 +209,7 @@ export async function getResidentPaymentsAndLedger(ctx: ResidentContext) {
         number: inv.number,
         periodStart: inv.periodStart.toISOString().slice(0, 10),
         periodEnd: inv.periodEnd.toISOString().slice(0, 10),
+        dueDate: inv.dueDate ? inv.dueDate.toISOString().slice(0, 10) : null,
         status: inv.status,
         total: inv.total.toString(),
         paidAmount: formatMoneyString(paid),
@@ -272,10 +273,25 @@ export async function getResidentInvoiceForPortal(
     residentEmail: ctx.resident.email,
     periodStart: invoice.periodStart.toISOString().slice(0, 10),
     periodEnd: invoice.periodEnd.toISOString().slice(0, 10),
+    dueDate: invoice.dueDate
+      ? invoice.dueDate.toISOString().slice(0, 10)
+      : null,
     status: invoice.status,
+    subtotal: invoice.subtotal.toString(),
     total: invoice.total.toString(),
     paidAmount: formatMoneyString(paid),
     balanceDue: formatMoneyString(due.lt(0) ? 0 : due),
+    issuedAt: invoice.issuedAt ? invoice.issuedAt.toISOString() : null,
+    propertyAddress: `${ctx.property.addressLine}, ${ctx.property.city}, ${ctx.property.state} ${ctx.property.postalCode}`,
+    residentPhone: ctx.resident.phone,
+    payments: invoice.allocations.map((a) => ({
+      id: a.payment.id,
+      amountAllocated: a.amount.toString(),
+      method: a.payment.method,
+      receivedAt: a.payment.receivedAt
+        ? a.payment.receivedAt.toISOString()
+        : null,
+    })),
     lines: invoice.lines.map((l) => ({
       id: l.id,
       kind: l.kind,

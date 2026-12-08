@@ -1,5 +1,7 @@
 import { afterAll, describe, expect, test } from "vitest";
 import { db } from "@/lib/db";
+import { buildReportPdfBuffer } from "@/lib/exports/report-pdf";
+import { buildReportXlsxBuffer } from "@/lib/exports/report-xlsx";
 import {
   ForbiddenError,
   resolveStaffContextForUser,
@@ -7,6 +9,7 @@ import {
 import {
   generateReportCsv,
   getOperationalAnalytics,
+  getReportTabularData,
 } from "@/modules/reports/service";
 
 afterAll(async () => {
@@ -64,5 +67,23 @@ describe("Phase 8 integration tests: analytics scoping and CSV export authorizat
     expect(col.filename).toBe("hostelflow-collections.csv");
     expect(exp.filename).toBe("hostelflow-expenses.csv");
     expect(occ.csv.startsWith("Property,Building,Floor")).toBe(true);
+  });
+
+  test("Authorized staff can export Excel (XLSX) and PDF reports while restricted roles remain blocked", async () => {
+    const ownerCtx = await getCtx("owner@aaravresidency.in");
+    const maintCtx = await getCtx("maintenance@aaravresidency.in");
+
+    await expect(getReportTabularData(maintCtx, "dues")).rejects.toThrow(
+      ForbiddenError,
+    );
+
+    const duesReport = await getReportTabularData(ownerCtx, "dues");
+    const [xlsxBytes, pdfBytes] = await Promise.all([
+      buildReportXlsxBuffer(duesReport),
+      buildReportPdfBuffer(duesReport),
+    ]);
+
+    expect(Buffer.from(xlsxBytes.slice(0, 2)).toString("ascii")).toBe("PK");
+    expect(Buffer.from(pdfBytes.slice(0, 5)).toString("ascii")).toBe("%PDF-");
   });
 });

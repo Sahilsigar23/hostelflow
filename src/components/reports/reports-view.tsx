@@ -85,10 +85,16 @@ export function ReportsView({
     [openDues, propertyId],
   );
 
-  function exportHref(type: string) {
-    return propertyId === "ALL"
-      ? `/api/exports/${type}`
-      : `/api/exports/${type}?propertyId=${encodeURIComponent(propertyId)}`;
+  function exportHref(type: string, format: "csv" | "xlsx" | "pdf" = "csv") {
+    const params = new URLSearchParams();
+    if (propertyId !== "ALL") {
+      params.set("propertyId", propertyId);
+    }
+    if (format !== "csv") {
+      params.set("format", format);
+    }
+    const qs = params.toString();
+    return qs ? `/api/exports/${type}?${qs}` : `/api/exports/${type}`;
   }
 
   return (
@@ -96,11 +102,11 @@ export function ReportsView({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
-            Reports &amp; CSV Exports
+            Reports &amp; Exports
           </h1>
           <p className="text-sm text-muted-foreground">
             Analyze occupancy, overdue dues, collections, and expenses with
-            tenant-scoped CSV downloads.
+            tenant-scoped CSV, Excel, and PDF downloads.
           </p>
         </div>
 
@@ -165,14 +171,32 @@ export function ReportsView({
                   {card.description}
                 </CardDescription>
               </div>
-              <a
-                className={buttonVariants({ size: "sm", variant: "outline" })}
-                download
-                href={exportHref(card.type)}
-              >
-                <Download className="mr-1.5 h-3.5 w-3.5" />
-                Export CSV
-              </a>
+              <div className="flex flex-wrap justify-end gap-1.5">
+                <a
+                  className={buttonVariants({ size: "sm", variant: "outline" })}
+                  download
+                  href={exportHref(card.type, "csv")}
+                >
+                  <Download className="mr-1.5 h-3.5 w-3.5" />
+                  CSV
+                </a>
+                <a
+                  className={buttonVariants({ size: "sm", variant: "outline" })}
+                  download
+                  href={exportHref(card.type, "xlsx")}
+                >
+                  <Download className="mr-1.5 h-3.5 w-3.5" />
+                  Excel
+                </a>
+                <a
+                  className={buttonVariants({ size: "sm", variant: "outline" })}
+                  download
+                  href={exportHref(card.type, "pdf")}
+                >
+                  <Download className="mr-1.5 h-3.5 w-3.5" />
+                  PDF
+                </a>
+              </div>
             </CardHeader>
           </Card>
         ))}

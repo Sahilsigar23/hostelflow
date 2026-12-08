@@ -103,9 +103,15 @@ export const createExpenseSchema = z.object({
   note: z.string().trim().max(240).optional(),
 });
 
+export const applyLateFeesSchema = z.object({
+  propertyId: z.string().trim().min(1, "Property is required"),
+  asOfDate: dateOnlySchema.optional(),
+});
+
 export type GenerateBillingCycleInput = z.infer<
   typeof generateBillingCycleSchema
 >;
+export type ApplyLateFeesInput = z.infer<typeof applyLateFeesSchema>;
 export type AddInvoiceLineInput = z.infer<typeof addInvoiceLineSchema>;
 export type RecordPaymentInput = z.infer<typeof recordPaymentSchema>;
 export type UpdatePaymentStatusInput = z.infer<

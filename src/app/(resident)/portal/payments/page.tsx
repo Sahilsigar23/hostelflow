@@ -1,4 +1,4 @@
-import { Printer } from "lucide-react";
+import { Download, Printer } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -121,16 +121,29 @@ async function PortalPaymentsContent() {
                         {formatINR(inv.balanceDue)}
                       </td>
                       <td className="py-2.5 text-right">
-                        <Link
-                          className={buttonVariants({
-                            size: "sm",
-                            variant: "outline",
-                          })}
-                          href={`/portal/payments/invoices/${inv.id}`}
-                        >
-                          <Printer className="mr-1 h-3.5 w-3.5" />
-                          Invoice
-                        </Link>
+                        <div className="flex justify-end gap-1.5">
+                          <Link
+                            className={buttonVariants({
+                              size: "sm",
+                              variant: "outline",
+                            })}
+                            href={`/portal/payments/invoices/${inv.id}`}
+                          >
+                            <Printer className="mr-1 h-3.5 w-3.5" />
+                            View
+                          </Link>
+                          <a
+                            className={buttonVariants({
+                              size: "sm",
+                              variant: "outline",
+                            })}
+                            download
+                            href={`/api/invoices/${inv.id}/pdf`}
+                          >
+                            <Download className="mr-1 h-3.5 w-3.5" />
+                            PDF
+                          </a>
+                        </div>
                       </td>
                     </tr>
                   ))}

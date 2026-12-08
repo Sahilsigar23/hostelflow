@@ -131,6 +131,12 @@ enum TicketPriority {
   EMERGENCY
 }
 
+enum LateFeeType {
+  NONE
+  FIXED
+  PERCENTAGE
+}
+
 model User {
   id                      String                   @id @default(cuid())
   name                    String?
@@ -269,6 +275,10 @@ model Property {
   billingDay        Int                  @default(1)
   noticePeriodDays  Int                  @default(30)
   defaultDeposit    Decimal              @db.Decimal(14, 2)
+  lateFeeType       LateFeeType          @default(NONE)
+  lateFeeGraceDays  Int                  @default(5)
+  lateFeeValue      Decimal              @default(0) @db.Decimal(14, 2)
+  lateFeeCap        Decimal?             @db.Decimal(14, 2)
   archivedAt        DateTime?
   organization      Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   assignments       PropertyAssignment[]
@@ -477,6 +487,7 @@ model Invoice {
   number         String
   periodStart    DateTime       @db.Date
   periodEnd      DateTime       @db.Date
+  dueDate        DateTime?      @db.Date
   status         InvoiceStatus
   subtotal       Decimal        @db.Decimal(14, 2)
   total          Decimal        @db.Decimal(14, 2)
@@ -511,7 +522,10 @@ model InvoiceLine {
   kind        InvoiceLineKind
   description String
   amount      Decimal         @db.Decimal(14, 2)
+  dedupeKey   String?
   invoice     Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@unique([invoiceId, dedupeKey])
 }
 
 model Payment {

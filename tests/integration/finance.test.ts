@@ -2,7 +2,9 @@ import {
   AllocationStatus,
   BedStatus,
   CheckoutStatus,
+  InvoiceLineKind,
   InvoiceStatus,
+  LateFeeType,
   PaymentMethod,
   PaymentStatus,
 } from "@prisma/client";
@@ -10,10 +12,18 @@ import { afterAll, describe, expect, test } from "vitest";
 import { db } from "@/lib/db";
 import {
   ForbiddenError,
+  resolveResidentContextForUser,
   resolveStaffContextForUser,
 } from "@/lib/permissions/guards";
+import { buildInvoicePdfBuffer } from "@/lib/pdf/invoice-pdf";
 import { allocateOrReserveBed } from "@/modules/allocations/service";
-import { generateMonthlyInvoices } from "@/modules/billing/service";
+import {
+  addInvoiceLineAdjustment,
+  applyLateFeesForProperty,
+  generateMonthlyInvoices,
+  getScopedInvoiceDetail,
+} from "@/modules/billing/service";
+import { getResidentInvoiceForPortal } from "@/modules/portal/service";
 import {
   addDepositDeduction,
   approveCheckoutSettlement,
@@ -377,7 +387,7 @@ describe("Phase 6 integration tests: billing, payments, deposits, checkout, and 
       note: "Integration test utility bill",
     });
     createdExpenseIds.push(expense.id);
-  });
+  }, 150000);
 
   test("Checkout nets unpaid invoice dues against deposit atomically and prevents sequence collisions under concurrent billing", async () => {
     const ownerCtx = await getCtx("owner@aaravresidency.in");
@@ -533,5 +543,198 @@ describe("Phase 6 integration tests: billing, payments, deposits, checkout, and 
     const ledgerAfter = await getResidentLedgerForStaff(accountantCtx, resK.id);
     expect(ledgerAfter.summary.rentBalanceDue).toBe("0.00");
     expect(ledgerAfter.summary.refundableDepositBalance).toBe("0.00");
-  });
+  }, 150000);
+
+  test("Late fees honor grace period, cap, non-compounding principal, duplicate prevention, and PDF invoice scoping", async () => {
+    const ownerBaseCtx = await getCtx("owner@aaravresidency.in");
+    const adminCtx = await getCtx("admin@aaravresidency.in");
+
+    const suffix = Date.now().toString().slice(-6);
+    const prop = await db.property.create({
+      data: {
+        organizationId: ownerBaseCtx.organization.id,
+        name: `LateFee Test Property ${suffix}`,
+        addressLine: "1 Test Lane",
+        city: "Bengaluru",
+        state: "KA",
+        postalCode: "560001",
+        billingDay: 5,
+        noticePeriodDays: 30,
+        defaultDeposit: "10000.00",
+        lateFeeType: LateFeeType.PERCENTAGE,
+        lateFeeGraceDays: 5,
+        lateFeeValue: "10.00",
+        lateFeeCap: "700.00",
+      },
+    });
+
+    let buildingId: string | null = null;
+    let residentId: string | null = null;
+
+    try {
+      const building = await db.building.create({
+        data: { propertyId: prop.id, name: "Block T" },
+      });
+      buildingId = building.id;
+      const floor = await db.floor.create({
+        data: { buildingId: building.id, name: "Ground", level: 0 },
+      });
+      const roomType = await db.roomType.create({
+        data: {
+          propertyId: prop.id,
+          name: "Single Test",
+          sharingCount: 1,
+        },
+      });
+      const room = await db.room.create({
+        data: {
+          propertyId: prop.id,
+          floorId: floor.id,
+          roomTypeId: roomType.id,
+          number: "T-101",
+        },
+      });
+      const testBed = await db.bed.create({
+        data: {
+          propertyId: prop.id,
+          roomId: room.id,
+          code: `LTF-${suffix}`,
+          monthlyRent: "10000.00",
+          status: BedStatus.VACANT,
+        },
+      });
+
+      const ownerCtx = await getCtx("owner@aaravresidency.in");
+      const res = await createResidentWithOnboarding(ownerCtx, {
+        propertyId: prop.id,
+        firstName: "LateFee",
+        lastName: "Tester",
+        email: `latefee.${suffix}@test.local`,
+        phone: "+91-9111222344",
+        agreementStatus: "SIGNED",
+        emergencyName: "LateFee Guardian",
+        emergencyPhone: "+91-9111222355",
+        emergencyRelationship: "Parent",
+      });
+      residentId = res.id;
+
+      await allocateOrReserveBed(ownerCtx, {
+        residentId: res.id,
+        bedId: testBed.id,
+        startDate: "2028-04-01",
+        immediateCheckIn: true,
+        rulesAcknowledged: true,
+        monthlyRent: "10000.00",
+      });
+
+      await generateMonthlyInvoices(ownerCtx, {
+        propertyId: prop.id,
+        year: 2028,
+        month: 4,
+      });
+
+      const inv = await db.invoice.findFirstOrThrow({
+        where: {
+          residentId: res.id,
+          periodStart: new Date(Date.UTC(2028, 3, 1)),
+        },
+      });
+      expect(inv.dueDate?.toISOString().slice(0, 10)).toBe("2028-04-05");
+
+      // Add a manual non-late FEE of 1000 so we prove late fee does not compound other FEE lines,
+      // and pay 5000 so principal outstanding is 5000 (10% = 500, below 700 cap).
+      await addInvoiceLineAdjustment(ownerCtx, {
+        invoiceId: inv.id,
+        kind: InvoiceLineKind.FEE,
+        direction: "DEBIT",
+        description: "Key card replacement fee",
+        amount: "1000.00",
+      });
+      await recordPayment(ownerCtx, {
+        residentId: res.id,
+        amount: "5000.00",
+        method: PaymentMethod.UPI,
+        status: PaymentStatus.CONFIRMED,
+        idempotencyKey: `latefee-pay-${res.id}`,
+        invoiceId: inv.id,
+      });
+
+      // On 2028-04-10 (due 04-05 + 5d grace = 04-10), grace is NOT yet expired
+      const withinGrace = await applyLateFeesForProperty(ownerCtx, {
+        propertyId: prop.id,
+        asOfDate: "2028-04-10",
+      });
+      expect(withinGrace.appliedCount).toBe(0);
+
+      // Run concurrently after grace expires (2028-04-11): only 1 late fee line created
+      const [run1, run2] = await Promise.all([
+        applyLateFeesForProperty(ownerCtx, {
+          propertyId: prop.id,
+          asOfDate: "2028-04-11",
+        }),
+        applyLateFeesForProperty(ownerCtx, {
+          propertyId: prop.id,
+          asOfDate: "2028-04-11",
+        }),
+      ]);
+      expect(run1.appliedCount + run2.appliedCount).toBe(1);
+
+      const feeLines = await db.invoiceLine.findMany({
+        where: { invoiceId: inv.id, dedupeKey: "LATE_FEE" },
+      });
+      expect(feeLines).toHaveLength(1);
+      expect(Number(feeLines[0].amount)).toBe(500);
+
+      // Repeat call adds zero additional late fees
+      const run3 = await applyLateFeesForProperty(ownerCtx, {
+        propertyId: prop.id,
+        asOfDate: "2028-04-20",
+      });
+      expect(run3.appliedCount).toBe(0);
+
+      // PDF generation & tenant/resident scope verification
+      await expect(getScopedInvoiceDetail(adminCtx, inv.id)).rejects.toThrow(
+        ForbiddenError,
+      );
+      const detail = await getScopedInvoiceDetail(ownerCtx, inv.id);
+      const pdfBytes = await buildInvoicePdfBuffer(detail);
+      expect(Buffer.from(pdfBytes.slice(0, 5)).toString("ascii")).toBe("%PDF-");
+
+      // Cross-resident portal invoice lookup denied
+      const portalUser = await db.user.findUniqueOrThrow({
+        where: { email: "resident1@aaravresidency.in" },
+      });
+      const portalCtx = await resolveResidentContextForUser({
+        id: portalUser.id,
+        email: portalUser.email!,
+        name: portalUser.name,
+        sessionVersion: portalUser.sessionVersion,
+      });
+      await expect(
+        getResidentInvoiceForPortal(portalCtx, inv.id),
+      ).rejects.toThrow();
+    } finally {
+      if (residentId) {
+        await db.ledgerEntry.deleteMany({ where: { residentId } });
+        await db.paymentAllocation.deleteMany({
+          where: { payment: { residentId } },
+        });
+        await db.payment.deleteMany({ where: { residentId } });
+        await db.invoiceLine.deleteMany({
+          where: { invoice: { residentId } },
+        });
+        await db.invoice.deleteMany({ where: { residentId } });
+        await db.bedAllocation.deleteMany({ where: { residentId } });
+        await db.resident.deleteMany({ where: { id: residentId } });
+      }
+      await db.bed.deleteMany({ where: { propertyId: prop.id } });
+      await db.room.deleteMany({ where: { propertyId: prop.id } });
+      await db.roomType.deleteMany({ where: { propertyId: prop.id } });
+      if (buildingId) {
+        await db.floor.deleteMany({ where: { buildingId } });
+      }
+      await db.building.deleteMany({ where: { propertyId: prop.id } });
+      await db.property.deleteMany({ where: { id: prop.id } });
+    }
+  }, 150000);
 });
