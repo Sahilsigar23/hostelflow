@@ -4,7 +4,7 @@
 
 - **Next.js 16 App Router (`next@16.5.0`)**: React 19 Server Components by default; `cacheComponents: true` and `partialPrefetching: true` enabled in `next.config.ts` with authenticated subtrees wrapped in `<Suspense>` inside `(dashboard)` and `(resident)` layouts and `connection()` in `getAuthenticatedUser()`.
 - **HTTP Security Headers (`next.config.ts`)**: Configured globally on `/(.*)` with `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), microphone=(), geolocation=()`. Production routes behind Vercel also receive platform HSTS headers.
-- **Server Mutations**: App Router Server Actions (`src/app/actions/*`) and typed Route Handlers (`src/app/api/*`) validate inputs with Zod schemas and delegate business logic and PostgreSQL transactions to `src/modules/*`. Client components invoke `router.refresh()` when refreshing revalidated Server Component data after manual `startTransition` action calls.
+- **Server Mutations**: App Router Server Actions (`src/app/actions/*`) and typed Route Handlers (`src/app/api/*`) validate inputs with Zod schemas and delegate business logic and PostgreSQL transactions to `src/modules/*`. Client components invoke `router.refresh()` when refreshing revalidated Server Component data after manual `startTransition` action calls, and navigation shells (`DashboardShell`, `ResidentShell`) set `prefetch={false}` to avoid eager background RSC bursts on initial sign-in.
 - **Database**: PostgreSQL on Neon with Prisma 6 (`@prisma/client@6.19.3`). Monetary columns use `NUMERIC(14,2)` and `decimal.js` (`ROUND_HALF_UP`); JavaScript floats are avoided for financial calculations.
 
 ## Authentication, Sessions & Security
@@ -13,7 +13,7 @@
 - **Passwords**: Node built-in `crypto.scrypt` (`N=16384, r=8, p=1`) with per-password random 16-byte salts verified via `crypto.timingSafeEqual` (`src/lib/auth/password.ts`).
 - **Rate Limiting & Lockout**: `Credentials.authorize` enforces proxy-aware IP throttling (`AuthRateLimit` atomic `INSERT ... ON CONFLICT DO UPDATE`), per-email/IP failure tracking, and progressive user lockouts (`User.failedLoginAttempts`, `User.lockedUntil` for 60s / 300s / 900s) before password verification (`src/modules/auth/rate-limit.ts`).
 - **Optional Email Verification**: Token issuance (`EmailVerificationToken` storing SHA-256 `tokenHash`, 24-hour expiry, single-use `consumedAt`) and Resend HTTP API dispatch (`src/lib/email/mailer.ts`) are implemented. Enforcement is gated via `isEmailVerificationRequired()` (`REQUIRE_EMAIL_VERIFICATION="true"` and, in production, active `RESEND_API_KEY`) so signup/login stay non-blocking when `REQUIRE_EMAIL_VERIFICATION="false"`.
-- **Demo Login Guard**: `resolveDemoLoginConfig()` (`src/lib/auth/demo-config.ts`) disables quick-fill demo shortcuts unconditionally whenever `NODE_ENV === "production"` or `ENABLE_DEMO_LOGIN !== "true"`.
+- **Demo Login Guard & Hydration Readiness**: `resolveDemoLoginConfig()` (`src/lib/auth/demo-config.ts`) disables quick-fill demo shortcuts unconditionally whenever `NODE_ENV === "production"` or `ENABLE_DEMO_LOGIN !== "true"`. `LoginForm` tracks client hydration with `useSyncExternalStore` (`data-hydrated`) and keeps interactive buttons disabled until hydrated.
 - **Per-Request Session & Scope Memoization**: Every Server Component page, Server Action, and Route Handler resolves `getAuthenticatedUser()`, `resolveStaffContextForUser()`, or `resolveResidentContextForUser()` against PostgreSQL (`User.sessionVersion`, `Membership.status`, `PropertyAssignment`, `Resident.userId`). Next.js server wrappers in `src/lib/permissions/index.ts` wrap the base lookup with React `cache()` so nested layout + page renders share one DB verification pass per request, while `src/lib/permissions/guards.ts` stays uncached for direct integration testing.
 
 ## Multi-Tenancy, Operations & Financial Architecture
@@ -35,5 +35,5 @@ src/components          shadcn/ui primitives, shells, charts, forms, and interac
 src/modules/*           transactional domain services (auth, org, properties, rooms, residents, allocations, billing, payments, ledger, checkout, expenses, maintenance, notifications, portal, imports, reports)
 src/lib                 db, auth config/policy/mailer, permissions/guards/capabilities, money, csv, pdf, exports, file validation/limits, validations
 prisma                  schema.prisma (40 models, 20 enums), 6 migrations, idempotent seed.ts
-tests                   unit (Vitest), integration (Vitest vs hostelflow_test), e2e (Playwright vs hostelflow_test)
+tests                   unit (Vitest), integration (Vitest vs hostelflow_test), e2e (Playwright + helpers/auth.ts vs hostelflow_test)
 ```

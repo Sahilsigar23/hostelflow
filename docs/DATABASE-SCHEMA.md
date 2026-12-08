@@ -18,7 +18,7 @@ Six migrations exist in `prisma/migrations/` and are tracked cleanly in `_prisma
 - **`neondb` (legacy/external)**: Left completely untouched since initial read-only inspection (contains an unrelated legacy `20261206091232_init` schema with 27 tables).
 - **`hostelflow_dev` (local development)**: Configured via `.env` for local app execution and seeding.
 - **`hostelflow_test` (isolated test DB)**: Configured via `.env.test` and `scripts/run-with-test-env.mjs` for Vitest integration suites (`npm run test:integration`) and Playwright E2E runs (`npm run test:e2e`).
-- **`hostelflow_prod` (production)**: Isolated production database targeted by Vercel Production (`DATABASE_URL` / `DIRECT_URL`).
+- **`hostelflow_prod` (production)**: Isolated production database targeted by Vercel Production (`DATABASE_URL` / `DIRECT_URL`) with all 6 migrations applied.
 
 `prisma/seed.ts` (`npm run db:seed` via `jiti`) is idempotent and seeds 1 organization (`Aarav Residency`), 2 properties (`Koramangala Boys PG`, `Indiranagar Studio Hostel`), buildings/floors/rooms/beds, 5 role accounts, allocations, invoices, payments, ledger entries, deposits, expenses, tickets, announcements, and audit logs using `SEED_DEMO_PASSWORD` in non-production environments.
 

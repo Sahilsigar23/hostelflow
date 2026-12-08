@@ -6,7 +6,7 @@ The product specification is [hostel-management-prd.md](hostel-management-prd.md
 
 ## Architecture & Core Modules
 
-- **Auth, Multi-Tenancy & RBAC**: Auth.js v5 (`Credentials` + encrypted JWT session validated against `User.sessionVersion`, `User.lockedUntil`, and `Membership.status` in PostgreSQL on every request), DB-backed login rate limiting & progressive lockout, production email verification, 4 staff roles (`OWNER`, `ADMINISTRATOR`, `ACCOUNTANT`, `MAINTENANCE`) + Resident portal role, and property-level authorization (`PropertyAssignment`).
+- **Auth, Multi-Tenancy, Security & RBAC**: Auth.js v5 (`Credentials` + encrypted JWT session validated against `User.sessionVersion`, `User.lockedUntil`, and `Membership.status` in PostgreSQL on every request, deduplicated per RSC request via React `cache()`), DB-backed login rate limiting & progressive lockout, optional email verification, hydration-safe `/login` controls, HTTP security headers in `next.config.ts` (`X-Content-Type-Options`, `X-Frame-Options`, `Content-Security-Policy` frame/base/form/object rules, `Referrer-Policy`, `Permissions-Policy`), 4 staff roles (`OWNER`, `ADMINISTRATOR`, `ACCOUNTANT`, `MAINTENANCE`) + Resident portal role, and property-level authorization (`PropertyAssignment`).
 - **Properties, Rooms & Inventory**: Organization setup, plan bed quotas, property billing/notice/late-fee rules, staff invitations (`/invite/[token]`), Building -> Floor -> RoomType -> Room -> Bed hierarchy, and sellable vacancy derived from `BedAllocation` (`ACTIVE`/`RESERVED`) with independent `MAINTENANCE` bed locks.
 - **Residents, Private Documents & Bulk Import**: Resumable onboarding, emergency contact, private binary ID uploads (max 4 MB) stored in PostgreSQL (`ResidentDocumentBlob`) with magic-byte validation and server-side access checks (`/api/documents/[id]`), FR-05 bulk resident CSV import (`/imports`, max 4 MB) with template download, dry-run preview, duplicate & idempotency protection, dated opening balances, transactional `SELECT ... FOR UPDATE` + partial unique indexes, rules-acknowledged check-in, and atomic bed transfers.
 - **Billing, Payments, Ledger & Checkout**: `decimal.js` arithmetic (`NUMERIC(14,2)` INR), transaction-safe `InvoiceSequence` numbering, idempotent monthly cycle billing with mid-month proration and persisted `dueDate`, configurable non-compounding late fees (`FIXED` / `PERCENTAGE`, grace period, cap, duplicate guard), downloadable PDF invoices (`/api/invoices/[id]/pdf`), explicit payment confirmation lifecycle, `idempotencyKey` protection, append-only resident financial ledger, segregated `SecurityDeposit` liability, maker-checker checkout governance (distinct requester/deduction creator vs approver), atomic dues netting against deposits, and operating expenses.
@@ -33,6 +33,7 @@ Set the environment variables in `.env` (never commit `.env`):
 - `AUTH_SECRET` — Random 32+ byte secret (`openssl rand -base64 32`)
 - `AUTH_URL` — App base URL for Auth.js v5 (`http://localhost:3000` locally)
 - `ENABLE_DEMO_LOGIN` — `"true"` for local/non-production demo shortcuts; keep `"false"` in production
+- `SEED_DEMO_PASSWORD` — Optional override for `npm run db:seed` / `npm run db:seed:test` password in non-production environments
 - `REQUIRE_EMAIL_VERIFICATION` — Optional (`"false"` by default); set `"true"` only if `RESEND_API_KEY` and a verified `EMAIL_FROM` sender are configured and mandatory email verification is desired
 - `RESEND_API_KEY` / `EMAIL_FROM` — Optional Resend API credentials (`RESEND_API_KEY` unset means email verification stays optional and non-blocking)
 
@@ -64,15 +65,18 @@ All seeded accounts use the password configured in `SEED_DEMO_PASSWORD` when run
 | -------------------------- | -------------------------------------- |
 | `npm run dev`              | Start Next.js dev server               |
 | `npm run build`            | Run production build (`next build`)    |
-| `npm run lint`             | Run ESLint                             |
-| `npm run format:check`     | Check Prettier formatting              |
-| `npm run typecheck`        | Run TypeScript (`tsc --noEmit`)        |
-| `npm run test`             | Run Vitest unit tests (`tests/unit`)   |
-| `npm run test:integration` | Run Vitest DB/RBAC integration tests   |
-| `npm run test:e2e`         | Run Playwright E2E suite (`tests/e2e`) |
-| `npm run db:validate`      | Validate `prisma/schema.prisma`        |
-| `npm run db:generate`      | Generate Prisma Client                 |
-| `npm run db:seed`          | Seed demo organization and accounts    |
+| `npm run lint`             | Run ESLint                                 |
+| `npm run format`           | Format codebase with Prettier              |
+| `npm run format:check`     | Check Prettier formatting                  |
+| `npm run typecheck`        | Run TypeScript (`tsc --noEmit`)            |
+| `npm run test`             | Run Vitest unit tests (`tests/unit`)       |
+| `npm run test:integration` | Run Vitest DB/RBAC integration tests       |
+| `npm run test:e2e`         | Run Playwright E2E suite (`tests/e2e`)     |
+| `npm run db:validate`      | Validate `prisma/schema.prisma`            |
+| `npm run db:generate`      | Generate Prisma Client                     |
+| `npm run db:seed`          | Seed demo organization and accounts        |
+| `npm run db:migrate:test`  | Apply Prisma migrations on `hostelflow_test` |
+| `npm run db:seed:test`     | Seed `hostelflow_test` via `jiti`          |
 
 ## Product Disclosures (MVP Scope & External Services)
 
