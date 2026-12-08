@@ -41,10 +41,10 @@ export function Dialog({
     >
       <div
         aria-hidden="true"
-        className="fixed inset-0 bg-black/50 backdrop-blur-[1px]"
+        className="fixed inset-0 bg-foreground/40 backdrop-blur-sm"
         onClick={onClose}
       />
-      <div className="relative z-10 w-full max-w-lg rounded-xl border border-border bg-card p-6 text-card-foreground shadow-xl">
+      <div className="relative z-10 w-full max-w-lg rounded-2xl border border-border/80 bg-card p-6 text-card-foreground shadow-2xl">
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 id="dialog-title" className="text-base font-semibold">

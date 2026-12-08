@@ -1,18 +1,10 @@
 "use client";
 
-import {
-  Building2,
-  Check,
-  Eye,
-  EyeOff,
-  KeyRound,
-  ShieldAlert,
-} from "lucide-react";
+import { Building2, KeyRound, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useActionState, useState } from "react";
 import { loginAction, type AuthActionState } from "@/app/actions/auth";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -24,38 +16,32 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { cn } from "@/lib/utils";
 
 const DEMO_ACCOUNTS = [
   {
     label: "Owner",
     email: "owner@aaravresidency.in",
     note: "Full portfolio (2 properties)",
-    badge: "FULL",
   },
   {
     label: "Admin",
     email: "admin@aaravresidency.in",
     note: "Koramangala PG only",
-    badge: "SCOPED",
   },
   {
     label: "Accountant",
     email: "accountant@aaravresidency.in",
     note: "Billing & ledger",
-    badge: "FINANCE",
   },
   {
     label: "Maintenance",
     email: "maintenance@aaravresidency.in",
     note: "Assigned repairs only",
-    badge: "OPS",
   },
   {
     label: "Resident",
     email: "resident1@aaravresidency.in",
     note: "Self-service portal",
-    badge: "PORTAL",
   },
 ];
 
@@ -81,7 +67,6 @@ export function LoginForm() {
   );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
 
   function fillDemo(demoEmail: string) {
     setEmail(demoEmail);
@@ -93,24 +78,21 @@ export function LoginForm() {
       <div className="text-center lg:text-left">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-foreground lg:hidden"
+          className="inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-foreground"
         >
-          <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+          <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm shadow-primary/30">
             <Building2 className="size-4" />
           </span>
-          <span>HostelFlow</span>
+          <span className="font-heading text-xl">HostelFlow</span>
         </Link>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-foreground lg:mt-0">
-          Welcome back
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Sign in to your hostel operations workspace or resident portal.
+        <p className="mt-2 text-sm text-muted-foreground">
+          Sign in to your hostel operations or resident portal
         </p>
       </div>
 
-      <Card className="shadow-sm">
-        <CardHeader className="pb-4">
-          <CardTitle>Sign in</CardTitle>
+      <Card className="overflow-hidden rounded-[1.5rem] border-white/80 bg-white/90 shadow-xl shadow-[#242343]/10">
+        <CardHeader className="gap-2 pb-5">
+          <CardTitle className="text-2xl tracking-tight">Sign in</CardTitle>
           <CardDescription>
             Enter your email and password to continue.
           </CardDescription>
@@ -131,7 +113,7 @@ export function LoginForm() {
               </div>
             ) : null}
 
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
               <Input
                 id="email"
@@ -142,6 +124,7 @@ export function LoginForm() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@hostel.in"
+                className="h-11 bg-white"
               />
               {state.fieldErrors?.email?.[0] ? (
                 <p className="text-xs text-destructive">
@@ -150,35 +133,19 @@ export function LoginForm() {
               ) : null}
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <Label htmlFor="password">Password</Label>
-              <div className="relative">
-                <Input
-                  id="password"
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="current-password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  className="pr-10"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={
-                    showPassword ? "Conceal passphrase" : "Reveal passphrase"
-                  }
-                  className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
-                >
-                  {showPassword ? (
-                    <EyeOff className="size-4" />
-                  ) : (
-                    <Eye className="size-4" />
-                  )}
-                </button>
-              </div>
+              <Input
+                id="password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter your password"
+                className="h-11 bg-white"
+              />
               {state.fieldErrors?.password?.[0] ? (
                 <p className="text-xs text-destructive">
                   {state.fieldErrors.password[0]}
@@ -186,12 +153,16 @@ export function LoginForm() {
               ) : null}
             </div>
 
-            <Button type="submit" className="h-10 w-full" disabled={isPending}>
+            <Button
+              type="submit"
+              className="h-11 w-full rounded-xl text-sm"
+              disabled={isPending}
+            >
               {isPending ? "Signing in..." : "Sign in"}
             </Button>
           </form>
         </CardContent>
-        <CardFooter className="justify-between border-t border-border/70 pt-4 text-xs text-muted-foreground">
+        <CardFooter className="justify-between border-t border-border pt-4 text-xs text-muted-foreground">
           <span>New hostel operator?</span>
           <Link
             href="/signup"
@@ -202,60 +173,33 @@ export function LoginForm() {
         </CardFooter>
       </Card>
 
-      <Card className="border-dashed bg-muted/35">
+      <Card className="rounded-[1.5rem] border-border/70 bg-white/70 shadow-md shadow-[#242343]/5">
         <CardHeader className="pb-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="flex size-6 items-center justify-center rounded-md bg-primary/10 text-primary">
-                <KeyRound className="size-3.5" />
-              </span>
-              <CardTitle className="text-sm">Demo role quick-fill</CardTitle>
-            </div>
-            <span className="text-[11px] text-muted-foreground">
-              Aarav Residency
-            </span>
+          <div className="flex items-center gap-2">
+            <KeyRound className="size-4 text-primary" />
+            <CardTitle className="text-sm">Demo accounts</CardTitle>
           </div>
           <CardDescription className="text-xs">
-            Select any seeded role below to autofill credentials, then click
-            Sign in.
+            Click a role below to fill credentials for Aarav Residency (seeded
+            demo data).
           </CardDescription>
         </CardHeader>
-        <CardContent className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {DEMO_ACCOUNTS.map((account) => {
-            const selected = email === account.email;
-            return (
-              <button
-                key={account.email}
-                type="button"
-                onClick={() => fillDemo(account.email)}
-                className={cn(
-                  "flex flex-col rounded-xl border bg-background px-3 py-2.5 text-left transition-all",
-                  selected
-                    ? "border-primary bg-accent/60 ring-1 ring-primary/30"
-                    : "border-border hover:border-primary/40 hover:bg-muted/50",
-                )}
-              >
-                <div className="flex w-full items-center justify-between gap-1.5">
-                  <span className="text-xs font-semibold text-foreground">
-                    {account.label}
-                  </span>
-                  {selected ? (
-                    <Check className="size-3.5 text-primary" />
-                  ) : (
-                    <Badge
-                      className="px-1.5 py-0 text-[9px]"
-                      variant="secondary"
-                    >
-                      {account.badge}
-                    </Badge>
-                  )}
-                </div>
-                <span className="mt-0.5 text-[11px] text-muted-foreground">
-                  {account.note}
-                </span>
-              </button>
-            );
-          })}
+        <CardContent className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+          {DEMO_ACCOUNTS.map((account) => (
+            <button
+              key={account.email}
+              type="button"
+              onClick={() => fillDemo(account.email)}
+              className="flex min-h-14 flex-col justify-center rounded-xl border border-border/70 bg-white/80 px-3 py-2 text-left transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:bg-primary/[0.04] hover:shadow-sm"
+            >
+              <span className="text-xs font-semibold text-foreground">
+                {account.label}
+              </span>
+              <span className="text-[11px] text-muted-foreground">
+                {account.note}
+              </span>
+            </button>
+          ))}
         </CardContent>
       </Card>
     </div>

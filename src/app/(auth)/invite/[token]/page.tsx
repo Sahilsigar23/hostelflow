@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AcceptInviteForm } from "@/app/(auth)/invite/[token]/accept-invite-form";
+import { AuthShell } from "@/components/layout/auth-shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getInvitationPreview } from "@/modules/organizations/staff-service";
 
@@ -19,9 +20,11 @@ async function InviteLookup({
 
   if (!preview) {
     return (
-      <Card className="mx-auto w-full max-w-md">
+      <Card className="mx-auto w-full max-w-md rounded-[1.5rem] border-white/80 bg-white/90 shadow-xl shadow-[#242343]/10">
         <CardHeader>
-          <CardTitle>Invitation invalid or expired</CardTitle>
+          <CardTitle className="text-xl tracking-tight">
+            Invitation invalid or expired
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4 text-sm text-muted-foreground">
           <p>
@@ -57,16 +60,20 @@ export default function AcceptInvitePage({
   params: Promise<{ token: string }>;
 }) {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-muted/30 px-4 py-12">
+    <AuthShell
+      eyebrow="Team invitation"
+      title="Join your team in one connected workspace."
+      description="Activate your staff account to access assigned properties, daily operations, and resident workflows."
+    >
       <Suspense
         fallback={
-          <div className="text-sm text-muted-foreground">
+          <div className="text-center text-sm text-muted-foreground">
             Verifying invitation...
           </div>
         }
       >
         <InviteLookup params={params} />
       </Suspense>
-    </main>
+    </AuthShell>
   );
 }

@@ -44,22 +44,24 @@ export function AcceptInviteForm({
 
   return (
     <div className="mx-auto w-full max-w-md space-y-6">
-      <div className="text-center">
+      <div className="text-center lg:text-left">
         <Link
           href="/"
           className="inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-foreground"
         >
-          <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+          <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm shadow-primary/30">
             <Building2 className="size-4" />
           </span>
-          <span>HostelFlow</span>
+          <span className="font-heading text-xl">HostelFlow</span>
         </Link>
       </div>
 
-      <Card>
-        <CardHeader>
+      <Card className="overflow-hidden rounded-[1.5rem] border-white/80 bg-white/90 shadow-xl shadow-[#242343]/10">
+        <CardHeader className="gap-2 pb-4">
           <div className="flex items-center justify-between gap-2">
-            <CardTitle>Accept staff invitation</CardTitle>
+            <CardTitle className="text-2xl tracking-tight">
+              Accept staff invitation
+            </CardTitle>
             <Badge variant="outline">{role}</Badge>
           </div>
           <CardDescription>

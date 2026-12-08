@@ -19,7 +19,7 @@ function SubmitButton({ className }: { className?: string }) {
         className,
       )}
     >
-      <LogOut className="size-4 shrink-0" />
+      <LogOut className="size-4" />
       <span>{pending ? "Signing out..." : "Sign out"}</span>
     </Button>
   );

@@ -36,7 +36,7 @@ test.describe("Authentication and RBAC routing", () => {
 
     await expect(page).toHaveURL(/\/overview/);
     await expect(
-      page.getByRole("heading", { name: "Operations Overview" }),
+      page.getByRole("heading", { name: /Your hostel, at a glance\./i }),
     ).toBeVisible();
     await expect(page.getByText("Koramangala Boys PG").first()).toBeVisible();
     await expect(

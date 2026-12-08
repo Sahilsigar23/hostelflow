@@ -40,25 +40,27 @@ export function SignupForm() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-lg flex-col gap-6">
-      <div className="text-center">
+    <div className="mx-auto flex w-full max-w-lg flex-col gap-5">
+      <div className="text-center lg:text-left">
         <Link
           href="/"
           className="inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-foreground"
         >
-          <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+          <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm shadow-primary/30">
             <Building2 className="size-4" />
           </span>
-          <span>HostelFlow</span>
+          <span className="font-heading text-xl">HostelFlow</span>
         </Link>
         <p className="mt-2 text-sm text-muted-foreground">
           Create your operator workspace and first property
         </p>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Create organization</CardTitle>
+      <Card className="overflow-hidden rounded-[1.5rem] border-white/80 bg-white/90 shadow-xl shadow-[#242343]/10">
+        <CardHeader className="gap-2 pb-5">
+          <CardTitle className="text-2xl tracking-tight">
+            Create organization
+          </CardTitle>
           <CardDescription>
             Register as an owner to manage properties, beds, residents, and
             billing.
@@ -76,7 +78,17 @@ export function SignupForm() {
               </div>
             ) : null}
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="flex items-center gap-3 pt-1">
+              <span className="flex size-6 items-center justify-center rounded-full bg-primary/10 text-[11px] font-bold text-primary">
+                1
+              </span>
+              <span className="text-xs font-bold uppercase tracking-[0.12em] text-foreground">
+                Your account
+              </span>
+              <span className="h-px flex-1 bg-border/80" />
+            </div>
+
+            <div className="grid gap-4 min-[1000px]:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="fullName">Full name</Label>
                 <Input
@@ -86,6 +98,7 @@ export function SignupForm() {
                   value={values.fullName}
                   onChange={(e) => updateField("fullName", e.target.value)}
                   placeholder="Vikram Mehta"
+                  className="h-10 bg-white"
                 />
                 {state.fieldErrors?.fullName?.[0] ? (
                   <p className="text-xs text-destructive">
@@ -104,6 +117,7 @@ export function SignupForm() {
                   value={values.email}
                   onChange={(e) => updateField("email", e.target.value)}
                   placeholder="owner@yourhostel.in"
+                  className="h-10 bg-white"
                 />
                 {state.fieldErrors?.email?.[0] ? (
                   <p className="text-xs text-destructive">
@@ -124,6 +138,7 @@ export function SignupForm() {
                 value={values.password}
                 onChange={(e) => updateField("password", e.target.value)}
                 placeholder="Minimum 8 characters"
+                className="h-10 bg-white"
               />
               {state.fieldErrors?.password?.[0] ? (
                 <p className="text-xs text-destructive">
@@ -132,7 +147,17 @@ export function SignupForm() {
               ) : null}
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="flex items-center gap-3 pt-2">
+              <span className="flex size-6 items-center justify-center rounded-full bg-amber-100 text-[11px] font-bold text-amber-800">
+                2
+              </span>
+              <span className="text-xs font-bold uppercase tracking-[0.12em] text-foreground">
+                Your first property
+              </span>
+              <span className="h-px flex-1 bg-border/80" />
+            </div>
+
+            <div className="grid gap-4 min-[1000px]:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="organizationName">Organization name</Label>
                 <Input
@@ -144,6 +169,7 @@ export function SignupForm() {
                     updateField("organizationName", e.target.value)
                   }
                   placeholder="Sunrise Living"
+                  className="h-10 bg-white"
                 />
                 {state.fieldErrors?.organizationName?.[0] ? (
                   <p className="text-xs text-destructive">
@@ -159,7 +185,7 @@ export function SignupForm() {
                   name="mode"
                   value={values.mode}
                   onChange={(e) => updateField("mode", e.target.value)}
-                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-2xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                  className="flex h-10 w-full rounded-lg border border-input bg-white px-3 py-1 text-sm shadow-2xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
                   <option value="PG">Paying Guest (PG)</option>
                   <option value="PRIVATE_HOSTEL">Private Hostel</option>
@@ -176,6 +202,7 @@ export function SignupForm() {
                 value={values.propertyName}
                 onChange={(e) => updateField("propertyName", e.target.value)}
                 placeholder="HSR Layout Wing A"
+                className="h-10 bg-white"
               />
               {state.fieldErrors?.propertyName?.[0] ? (
                 <p className="text-xs text-destructive">
@@ -184,7 +211,7 @@ export function SignupForm() {
               ) : null}
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 min-[1000px]:grid-cols-3">
               <div className="space-y-1.5">
                 <Label htmlFor="city">City</Label>
                 <Input
@@ -194,6 +221,7 @@ export function SignupForm() {
                   value={values.city}
                   onChange={(e) => updateField("city", e.target.value)}
                   placeholder="Bengaluru"
+                  className="h-10 bg-white"
                 />
                 {state.fieldErrors?.city?.[0] ? (
                   <p className="text-xs text-destructive">
@@ -211,6 +239,7 @@ export function SignupForm() {
                   value={values.state}
                   onChange={(e) => updateField("state", e.target.value)}
                   placeholder="Karnataka"
+                  className="h-10 bg-white"
                 />
                 {state.fieldErrors?.state?.[0] ? (
                   <p className="text-xs text-destructive">
@@ -228,6 +257,7 @@ export function SignupForm() {
                   value={values.postalCode}
                   onChange={(e) => updateField("postalCode", e.target.value)}
                   placeholder="560102"
+                  className="h-10 bg-white"
                 />
                 {state.fieldErrors?.postalCode?.[0] ? (
                   <p className="text-xs text-destructive">
@@ -237,7 +267,11 @@ export function SignupForm() {
               </div>
             </div>
 
-            <Button type="submit" className="w-full" disabled={isPending}>
+            <Button
+              type="submit"
+              className="h-11 w-full rounded-xl text-sm"
+              disabled={isPending}
+            >
               {isPending ? "Creating workspace..." : "Create organization"}
             </Button>
           </form>

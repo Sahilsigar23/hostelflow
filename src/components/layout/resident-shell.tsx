@@ -76,23 +76,29 @@ export function ResidentShell({
     .toUpperCase();
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
-      <header className="sticky top-0 z-30 bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-950 text-white shadow-sm">
-        <div className="flex h-16 w-full items-center justify-between gap-4 border-b border-white/10 px-4 sm:px-6 lg:px-8">
+    <div className="flex min-h-screen flex-col">
+      <header className="sticky top-0 z-30 border-b border-sidebar-border bg-sidebar text-sidebar-foreground shadow-[0_8px_32px_-20px_oklch(0_0_0/0.45)]">
+        <div className="mx-auto flex h-16 w-full max-w-[1440px] items-center justify-between gap-4 border-b border-sidebar-border px-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/35">
-              <BedDouble className="size-4" />
-            </div>
+            <Link
+              href="/portal"
+              className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-sidebar-primary text-sidebar-primary-foreground shadow-lg shadow-black/15"
+            >
+              <BedDouble className="size-[18px]" />
+            </Link>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="truncate text-sm font-semibold tracking-tight text-white sm:text-base">
+                <span className="truncate font-heading text-base font-semibold tracking-tight text-sidebar-foreground sm:text-lg">
                   HostelFlow Resident
                 </span>
-                <Badge className="border-emerald-400/35 bg-emerald-500/20 text-[11px] font-semibold text-emerald-100">
+                <Badge
+                  variant="outline"
+                  className="border-sidebar-border bg-sidebar-accent text-[11px] font-semibold text-sidebar-foreground"
+                >
                   {residentStatus}
                 </Badge>
               </div>
-              <p className="truncate text-xs text-emerald-100/80">
+              <p className="truncate text-xs text-sidebar-foreground/65">
                 {organizationName} &middot; {propertyName}
               </p>
             </div>
@@ -100,22 +106,22 @@ export function ResidentShell({
 
           <div className="flex shrink-0 items-center gap-3">
             <div className="hidden items-center gap-2 sm:flex">
-              <span className="flex size-7 items-center justify-center rounded-full bg-emerald-500/25 text-[11px] font-semibold text-emerald-100 ring-1 ring-emerald-400/35">
+              <span className="flex size-7 items-center justify-center rounded-full bg-sidebar-primary/20 text-[11px] font-bold text-sidebar-primary ring-1 ring-sidebar-primary/35">
                 {initials || "RS"}
               </span>
-              <span className="text-sm font-medium text-white">
+              <span className="text-sm font-medium text-sidebar-foreground">
                 {residentName}
               </span>
             </div>
             <div className="shrink-0">
-              <SignOutButton className="w-auto px-3 text-emerald-100 hover:bg-white/10 hover:text-white" />
+              <SignOutButton className="w-auto px-3 text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-foreground" />
             </div>
           </div>
         </div>
 
         <nav
           aria-label="Resident navigation"
-          className="flex h-12 w-full items-center gap-1.5 overflow-x-auto bg-slate-950/35 px-4 sm:px-6 lg:px-8"
+          className="mx-auto flex h-12 w-full max-w-[1440px] items-center gap-1.5 overflow-x-auto px-4 sm:px-6 lg:px-8"
         >
           {PORTAL_NAV.map((item) => {
             const Icon = item.icon;
@@ -128,7 +134,7 @@ export function ResidentShell({
                 <span
                   key={item.href}
                   aria-disabled="true"
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-white/50"
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-sidebar-foreground/45"
                 >
                   <Icon className="size-3.5" />
                   <span>{item.label}</span>
@@ -142,10 +148,10 @@ export function ResidentShell({
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "inline-flex h-8 shrink-0 items-center gap-2 rounded-lg px-3.5 text-xs font-medium transition-all",
+                  "inline-flex h-8 shrink-0 items-center gap-2 rounded-xl px-3.5 text-xs font-medium transition-colors",
                   active
-                    ? "bg-white text-emerald-950 font-semibold shadow-2xs"
-                    : "text-emerald-100/90 hover:bg-white/10 hover:text-white",
+                    ? "bg-sidebar-primary font-semibold text-sidebar-primary-foreground shadow-md shadow-black/10 ring-1 ring-sidebar-primary/20"
+                    : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-foreground",
                 )}
               >
                 <Icon className="size-3.5" />
@@ -156,7 +162,7 @@ export function ResidentShell({
         </nav>
       </header>
 
-      <main className="w-full flex-1 px-4 py-6 sm:px-6 lg:px-8">
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
         {children}
       </main>
     </div>

@@ -28,13 +28,6 @@ interface OverviewChartsProps {
   canViewFinance: boolean;
 }
 
-const TOOLTIP_STYLE = {
-  borderRadius: "10px",
-  border: "1px solid #e2e8f0",
-  boxShadow: "0 4px 12px rgba(15, 23, 42, 0.08)",
-  fontSize: "12px",
-};
-
 export function OverviewCharts({
   occupancyByProperty,
   monthlyCashflow,
@@ -45,7 +38,7 @@ export function OverviewCharts({
       className={`grid gap-4 ${canViewFinance ? "lg:grid-cols-2" : "grid-cols-1"}`}
     >
       <Card>
-        <CardHeader className="pb-3">
+        <CardHeader>
           <CardTitle className="text-base">Bed Occupancy by Property</CardTitle>
           <CardDescription>
             Live capacity split derived from BedAllocation and maintenance
@@ -58,33 +51,20 @@ export function OverviewCharts({
               No properties available in your scope.
             </p>
           ) : (
-            <div className="h-[270px] w-full">
-              <ResponsiveContainer height={270} width="100%">
+            <div className="h-[260px] w-full">
+              <ResponsiveContainer height={260} width="100%">
                 <BarChart
                   data={occupancyByProperty}
                   margin={{ top: 8, right: 12, left: -16, bottom: 4 }}
                 >
-                  <CartesianGrid
-                    stroke="#e2e8f0"
-                    strokeDasharray="3 3"
-                    vertical={false}
-                  />
-                  <XAxis
-                    dataKey="propertyName"
-                    fontSize={12}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    allowDecimals={false}
-                    axisLine={false}
-                    fontSize={12}
-                    tickLine={false}
-                  />
-                  <Tooltip contentStyle={TOOLTIP_STYLE} />
-                  <Legend wrapperStyle={{ fontSize: "12px", paddingTop: 8 }} />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="propertyName" fontSize={12} />
+                  <YAxis allowDecimals={false} fontSize={12} />
+                  <Tooltip />
+                  <Legend wrapperStyle={{ fontSize: "12px" }} />
                   <Bar
                     dataKey="occupied"
-                    fill="#065f46"
+                    fill="#4f46e5"
                     name="Occupied"
                     radius={[4, 4, 0, 0]}
                     stackId="beds"
@@ -116,7 +96,7 @@ export function OverviewCharts({
 
       {canViewFinance ? (
         <Card>
-          <CardHeader className="pb-3">
+          <CardHeader>
             <CardTitle className="text-base">
               Monthly Billed vs. Collected &amp; Expenses
             </CardTitle>
@@ -131,26 +111,20 @@ export function OverviewCharts({
                 No billing cycles, payments, or expenses recorded yet.
               </p>
             ) : (
-              <div className="h-[270px] w-full">
-                <ResponsiveContainer height={270} width="100%">
+              <div className="h-[260px] w-full">
+                <ResponsiveContainer height={260} width="100%">
                   <BarChart
                     data={monthlyCashflow}
                     margin={{ top: 8, right: 12, left: 0, bottom: 4 }}
                   >
-                    <CartesianGrid
-                      stroke="#e2e8f0"
-                      strokeDasharray="3 3"
-                      vertical={false}
-                    />
-                    <XAxis dataKey="month" fontSize={12} tickLine={false} />
-                    <YAxis axisLine={false} fontSize={12} tickLine={false} />
-                    <Tooltip contentStyle={TOOLTIP_STYLE} />
-                    <Legend
-                      wrapperStyle={{ fontSize: "12px", paddingTop: 8 }}
-                    />
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="month" fontSize={12} />
+                    <YAxis fontSize={12} />
+                    <Tooltip />
+                    <Legend wrapperStyle={{ fontSize: "12px" }} />
                     <Bar
                       dataKey="billed"
-                      fill="#065f46"
+                      fill="#4f46e5"
                       name="Billed (INR)"
                       radius={[4, 4, 0, 0]}
                     />
@@ -162,7 +136,7 @@ export function OverviewCharts({
                     />
                     <Bar
                       dataKey="expenses"
-                      fill="#e11d48"
+                      fill="#ef4444"
                       name="Expenses (INR)"
                       radius={[4, 4, 0, 0]}
                     />

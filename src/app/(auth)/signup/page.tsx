@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { SignupForm } from "@/app/(auth)/signup/signup-form";
-import { AuthSplitShell } from "@/components/layout/auth-split-shell";
+import { AuthShell } from "@/components/layout/auth-shell";
 
 export const metadata: Metadata = {
   title: "Create organization | HostelFlow",
@@ -8,8 +8,12 @@ export const metadata: Metadata = {
 
 export default function SignupPage() {
   return (
-    <AuthSplitShell>
+    <AuthShell
+      eyebrow="A fresh start"
+      title="Build a more welcoming way to live."
+      description="Set up your organization and first property, then bring your rooms, residents, and daily operations together in one calm workspace."
+    >
       <SignupForm />
-    </AuthSplitShell>
+    </AuthShell>
   );
 }
