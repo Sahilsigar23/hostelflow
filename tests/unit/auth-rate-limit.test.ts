@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { resolveDemoLoginConfig } from "@/lib/auth/demo-config";
 import {
+  isEmailVerificationRequired,
+  isResendConfigured,
+} from "@/lib/auth/policy";
+import {
   computeProgressiveLockoutSeconds,
   extractClientIpFromHeaders,
 } from "@/modules/auth/rate-limit";
@@ -61,5 +65,29 @@ describe("Auth rate-limit helpers and demo-login gating", () => {
     const enabled = resolveDemoLoginConfig();
     expect(enabled.demoAccounts?.length).toBeGreaterThan(0);
     expect(enabled.demoPassword).toBeTruthy();
+  });
+
+  test("email verification is disabled unless explicitly enabled and (in production) Resend is configured", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("REQUIRE_EMAIL_VERIFICATION", "false");
+    vi.stubEnv("RESEND_API_KEY", "");
+    expect(isResendConfigured()).toBe(false);
+    expect(isEmailVerificationRequired()).toBe(false);
+
+    // Even if REQUIRE_EMAIL_VERIFICATION=true in production, block enforcement until RESEND_API_KEY is set
+    vi.stubEnv("REQUIRE_EMAIL_VERIFICATION", "true");
+    vi.stubEnv("RESEND_API_KEY", "");
+    expect(isEmailVerificationRequired()).toBe(false);
+
+    // Configured in production with Resend + flag enabled -> enforces verification
+    vi.stubEnv("RESEND_API_KEY", "re_test_key");
+    expect(isResendConfigured()).toBe(true);
+    expect(isEmailVerificationRequired()).toBe(true);
+
+    // Explicit flag in test environment works without external Resend key
+    vi.stubEnv("NODE_ENV", "test");
+    vi.stubEnv("RESEND_API_KEY", "");
+    vi.stubEnv("REQUIRE_EMAIL_VERIFICATION", "true");
+    expect(isEmailVerificationRequired()).toBe(true);
   });
 });

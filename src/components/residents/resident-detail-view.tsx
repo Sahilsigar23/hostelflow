@@ -1085,7 +1085,7 @@ export function ResidentDetailView({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="add-doc-file">
-              Private file (optional, PDF/JPG/PNG/WEBP max 5 MB)
+              Private file (optional, PDF/JPG/PNG/WEBP max 4 MB)
             </Label>
             <Input
               id="add-doc-file"

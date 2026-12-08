@@ -2,6 +2,7 @@ import { CredentialsSignin } from "@auth/core/errors";
 import type { NextAuthConfig } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { verifyPassword } from "@/lib/auth/password";
+import { isEmailVerificationRequired } from "@/lib/auth/policy";
 import { db } from "@/lib/db";
 import { loginSchema } from "@/lib/validations/auth";
 import {
@@ -24,12 +25,10 @@ export class EmailUnverifiedCredentialsError extends CredentialsSignin {
   code = "email_unverified";
 }
 
-export function isEmailVerificationRequired(): boolean {
-  return (
-    process.env.NODE_ENV === "production" ||
-    process.env.REQUIRE_EMAIL_VERIFICATION === "true"
-  );
-}
+export {
+  isEmailVerificationRequired,
+  isResendConfigured,
+} from "@/lib/auth/policy";
 
 async function resolveAuthorizeClientIp(request?: Request): Promise<string> {
   const fromReq = extractClientIpFromHeaders(request?.headers);

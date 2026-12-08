@@ -86,7 +86,23 @@ describe("CSV parser, bulk import row validation, and private file validator", (
       }),
     ).toThrow(FileValidationError);
 
-    // Oversized buffer > 5 MB
+    expect(MAX_DOCUMENT_BYTES).toBe(4 * 1024 * 1024);
+
+    // Exact 4 MB PDF passes validation
+    const maxAllowed = new Uint8Array(MAX_DOCUMENT_BYTES);
+    maxAllowed[0] = 0x25;
+    maxAllowed[1] = 0x50;
+    maxAllowed[2] = 0x44;
+    maxAllowed[3] = 0x46;
+    maxAllowed[4] = 0x2d;
+    const maxMeta = validateResidentDocumentBuffer({
+      bytes: maxAllowed,
+      originalName: "exact-4mb.pdf",
+      claimedMimeType: "application/pdf",
+    });
+    expect(maxMeta.byteSize).toBe(4 * 1024 * 1024);
+
+    // Oversized buffer > 4 MB fails
     const oversized = new Uint8Array(MAX_DOCUMENT_BYTES + 1);
     oversized[0] = 0x25;
     oversized[1] = 0x50;
@@ -99,6 +115,6 @@ describe("CSV parser, bulk import row validation, and private file validator", (
         originalName: "big.pdf",
         claimedMimeType: "application/pdf",
       }),
-    ).toThrow(FileValidationError);
+    ).toThrow(/4 MB/i);
   });
 });

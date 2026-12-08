@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { MembershipStatus, PlanTier, StaffRole } from "@prisma/client";
-import { isEmailVerificationRequired } from "@/lib/auth/config";
+import { isEmailVerificationRequired } from "@/lib/auth/policy";
 import { hashPassword } from "@/lib/auth/password";
 import { db } from "@/lib/db";
 import { dispatchVerificationEmail } from "@/lib/email/mailer";

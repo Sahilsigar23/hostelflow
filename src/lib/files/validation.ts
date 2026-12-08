@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024; // 5 MB
+export const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024; // 4 MB (fits within Vercel serverless body limits)
 
 export type AllowedDocumentMime =
   "application/pdf" | "image/jpeg" | "image/png" | "image/webp";
@@ -119,7 +119,7 @@ export function validateResidentDocumentBuffer(params: {
   }
   if (params.bytes.byteLength > MAX_DOCUMENT_BYTES) {
     throw new FileValidationError(
-      "File exceeds the maximum allowed size of 5 MB.",
+      "File exceeds the maximum allowed size of 4 MB.",
     );
   }
 

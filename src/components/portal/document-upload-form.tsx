@@ -88,7 +88,7 @@ export function PortalDocumentUploadForm() {
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="portal-doc-file">
-            File (PDF/JPG/PNG/WEBP, max 5 MB)
+            File (PDF/JPG/PNG/WEBP, max 4 MB)
           </Label>
           <Input
             accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
