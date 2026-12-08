@@ -1,13 +1,11 @@
 import { expect, test } from "@playwright/test";
+import { signInAsDemoRole } from "./helpers/auth";
 
 test.describe("Phase 7: Maintenance, Announcements, and Resident Self-Service Portal", () => {
   test("resident submits maintenance ticket and inspects payments, notices, and documents", async ({
     page,
   }) => {
-    await page.goto("/login");
-    await page.getByRole("button", { name: /Resident/i }).click();
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page).toHaveURL(/\/portal/);
+    await signInAsDemoRole(page, "Resident", /\/portal/);
 
     await expect(page.getByRole("heading", { name: /Welcome/i })).toBeVisible();
 
@@ -48,10 +46,7 @@ test.describe("Phase 7: Maintenance, Announcements, and Resident Self-Service Po
   test("staff accesses Maintenance queue and Announcements notice board", async ({
     page,
   }) => {
-    await page.goto("/login");
-    await page.getByRole("button", { name: /Owner/i }).click();
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page).toHaveURL(/\/overview/);
+    await signInAsDemoRole(page, "Owner", /\/overview/);
 
     await page.getByRole("link", { name: "Maintenance" }).click();
     await expect(page).toHaveURL(/\/maintenance/);

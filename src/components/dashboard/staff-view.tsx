@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   UserCog,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import type { ActionFeedback } from "@/app/actions/organizations";
 import {
@@ -75,6 +76,7 @@ export function StaffView({
   pendingInvitations,
   assignableProperties,
 }: StaffViewProps) {
+  const router = useRouter();
   const [search, setSearch] = useState("");
   const [inviteOpen, setInviteOpen] = useState(false);
   const [copiedPath, setCopiedPath] = useState(false);
@@ -112,6 +114,7 @@ export function StaffView({
       if (res.status === "success") {
         setInviteOpen(false);
         setInviteEmail("");
+        router.refresh();
       }
     });
   }
@@ -126,6 +129,7 @@ export function StaffView({
       setEditState(res);
       if (res.status === "success") {
         setEditingMember(null);
+        router.refresh();
       }
     });
   }
@@ -170,6 +174,7 @@ export function StaffView({
       setActionFeedback(res);
       if (res.status === "success") {
         setRevokingMember(null);
+        router.refresh();
       }
     });
   }
@@ -178,6 +183,9 @@ export function StaffView({
     startTransition(async () => {
       const res = await reactivateStaffMemberAction(membershipId);
       setActionFeedback(res);
+      if (res.status === "success") {
+        router.refresh();
+      }
     });
   }
 

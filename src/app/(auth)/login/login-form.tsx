@@ -3,7 +3,12 @@
 import { Building2, KeyRound, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useActionState, useState } from "react";
+import {
+  Suspense,
+  useActionState,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { loginAction, type AuthActionState } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,6 +30,15 @@ interface LoginFormProps {
 }
 
 const INITIAL_STATE: AuthActionState = {};
+const emptySubscribe = () => () => {};
+
+function useIsHydrated(): boolean {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
+}
 
 function InvitedNotice() {
   const searchParams = useSearchParams();
@@ -46,6 +60,7 @@ export function LoginForm({ demoAccounts, demoPassword }: LoginFormProps) {
   );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const isHydrated = useIsHydrated();
 
   function fillDemo(demoEmail: string) {
     if (!demoPassword) return;
@@ -78,7 +93,11 @@ export function LoginForm({ demoAccounts, demoPassword }: LoginFormProps) {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form action={formAction} className="space-y-4">
+          <form
+            action={formAction}
+            data-hydrated={isHydrated ? "true" : "false"}
+            className="space-y-4"
+          >
             <Suspense fallback={null}>
               <InvitedNotice />
             </Suspense>
@@ -146,7 +165,7 @@ export function LoginForm({ demoAccounts, demoPassword }: LoginFormProps) {
             <Button
               type="submit"
               className="h-11 w-full rounded-xl text-sm"
-              disabled={isPending}
+              disabled={!isHydrated || isPending}
             >
               {isPending ? "Signing in..." : "Sign in"}
             </Button>
@@ -180,8 +199,9 @@ export function LoginForm({ demoAccounts, demoPassword }: LoginFormProps) {
               <button
                 key={account.email}
                 type="button"
+                disabled={!isHydrated || isPending}
                 onClick={() => fillDemo(account.email)}
-                className="flex min-h-14 flex-col justify-center rounded-xl border border-border/70 bg-white/80 px-3 py-2 text-left transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:bg-primary/[0.04] hover:shadow-sm"
+                className="flex min-h-14 flex-col justify-center rounded-xl border border-border/70 bg-white/80 px-3 py-2 text-left transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:bg-primary/[0.04] hover:shadow-sm disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <span className="text-xs font-semibold text-foreground">
                   {account.label}

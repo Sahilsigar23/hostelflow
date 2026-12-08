@@ -1,5 +1,6 @@
 import { BedStatus, PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
+import { signInAsDemoRole } from "./helpers/auth";
 
 async function cleanupE2EResidents() {
   const prisma = new PrismaClient();
@@ -48,10 +49,7 @@ test.describe("Phase 5: Resident onboarding, allocation, check-in, and transfer"
     page,
   }) => {
     test.setTimeout(90_000);
-    await page.goto("/login");
-    await page.getByRole("button", { name: /Owner/i }).click();
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page).toHaveURL(/\/overview/);
+    await signInAsDemoRole(page, "Owner", /\/overview/);
 
     await page.getByRole("link", { name: "Residents" }).click();
     await expect(page).toHaveURL(/\/residents/);

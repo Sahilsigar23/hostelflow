@@ -18,6 +18,7 @@ import {
 import type { ActionFeedback } from "@/app/actions/organizations";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { MAX_CSV_IMPORT_BYTES } from "@/lib/files/limits";
 import {
   Card,
   CardContent,
@@ -96,6 +97,13 @@ export function BulkImportView({
     }
     if (!csvFile) {
       setFeedback({ status: "error", message: "Choose a CSV file to upload." });
+      return null;
+    }
+    if (csvFile.size > MAX_CSV_IMPORT_BYTES) {
+      setFeedback({
+        status: "error",
+        message: "CSV file exceeds the maximum allowed size of 4 MB.",
+      });
       return null;
     }
     const fd = new FormData();
@@ -205,7 +213,7 @@ export function BulkImportView({
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="import-csv-file">
-                  CSV File (.csv, max 5 MB)
+                  CSV File (.csv, max 4 MB)
                 </Label>
                 <Input
                   accept=".csv,text/csv"

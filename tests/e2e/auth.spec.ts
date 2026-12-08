@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { signInAsDemoRole, signInWithCredentials } from "./helpers/auth";
 
 test.describe("Authentication and RBAC routing", () => {
   test("unauthenticated visitors to /overview and /portal redirect to /login", async ({
@@ -15,9 +16,11 @@ test.describe("Authentication and RBAC routing", () => {
     page,
   }) => {
     await page.goto("/login");
-    await page.getByLabel("Email").fill("owner@aaravresidency.in");
-    await page.getByLabel("Password").fill("wrong-password");
-    await page.getByRole("button", { name: "Sign in" }).click();
+    await signInWithCredentials(
+      page,
+      "owner@aaravresidency.in",
+      "wrong-password",
+    );
 
     await expect(page.getByTestId("auth-error")).toContainText(
       "Invalid email or password.",
@@ -30,11 +33,7 @@ test.describe("Authentication and RBAC routing", () => {
   test("owner signs in to /overview, sees both properties, and signs out", async ({
     page,
   }) => {
-    await page.goto("/login");
-    await page.getByRole("button", { name: /Owner/i }).click();
-    await page.getByRole("button", { name: "Sign in" }).click();
-
-    await expect(page).toHaveURL(/\/overview/);
+    await signInAsDemoRole(page, "Owner", /\/overview/);
     await expect(
       page.getByRole("heading", { name: /Your hostel, at a glance\./i }),
     ).toBeVisible();
@@ -50,11 +49,7 @@ test.describe("Authentication and RBAC routing", () => {
   test("resident signs in to /portal and is blocked from /overview", async ({
     page,
   }) => {
-    await page.goto("/login");
-    await page.getByRole("button", { name: /Resident/i }).click();
-    await page.getByRole("button", { name: "Sign in" }).click();
-
-    await expect(page).toHaveURL(/\/portal/);
+    await signInAsDemoRole(page, "Resident", /\/portal/);
     await expect(
       page.getByRole("heading", { name: /Welcome, Rohan/i }),
     ).toBeVisible();
@@ -67,11 +62,7 @@ test.describe("Authentication and RBAC routing", () => {
   test("maintenance role sees scoped navigation without billing", async ({
     page,
   }) => {
-    await page.goto("/login");
-    await page.getByRole("button", { name: /Maintenance/i }).click();
-    await page.getByRole("button", { name: "Sign in" }).click();
-
-    await expect(page).toHaveURL(/\/overview/);
+    await signInAsDemoRole(page, "Maintenance", /\/overview/);
     await expect(page.getByText("MAINTENANCE").first()).toBeVisible();
     await expect(page.getByText("Billing & Invoices")).toHaveCount(0);
     await expect(page.getByText("Staff & Access")).toHaveCount(0);
@@ -87,9 +78,7 @@ test.describe("Authentication and RBAC routing", () => {
     );
     expect(loginOverflow).toBe(false);
 
-    await page.getByRole("button", { name: /Owner/i }).click();
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page).toHaveURL(/\/overview/);
+    await signInAsDemoRole(page, "Owner", /\/overview/);
 
     const overviewOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,

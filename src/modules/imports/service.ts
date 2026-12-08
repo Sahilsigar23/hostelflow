@@ -10,6 +10,7 @@ import {
 import Decimal from "decimal.js";
 import { CsvParseError, parseCsvText } from "@/lib/csv";
 import { db } from "@/lib/db";
+import { validateCsvByteSize } from "@/lib/files/limits";
 import { formatMoneyString, toDecimal } from "@/lib/money";
 import {
   ForbiddenError,
@@ -133,6 +134,8 @@ async function analyzeBulkImportCsv(
   if (!property) {
     throw new NotFoundError("Active property not found");
   }
+
+  validateCsvByteSize(Buffer.byteLength(input.csvText, "utf8"));
 
   const parsedTable = parseCsvText(input.csvText);
   normalizeRequiredHeaders(parsedTable.headers);
@@ -750,7 +753,17 @@ export async function listBulkImportBatches(ctx: StaffContext) {
         organizationId: ctx.organization.id,
         propertyId: { in: ctx.allowedPropertyIds },
       },
-      include: {
+      select: {
+        id: true,
+        propertyId: true,
+        fileName: true,
+        fileHash: true,
+        status: true,
+        totalRows: true,
+        createdCount: true,
+        skippedCount: true,
+        failedCount: true,
+        createdAt: true,
         property: { select: { id: true, name: true } },
         uploadedBy: { select: { name: true, email: true } },
       },

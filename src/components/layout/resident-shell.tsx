@@ -147,6 +147,7 @@ export function ResidentShell({
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 className={cn(
                   "inline-flex h-8 shrink-0 items-center gap-2 rounded-xl px-3.5 text-xs font-medium transition-colors",
                   active

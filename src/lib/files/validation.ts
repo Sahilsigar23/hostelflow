@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
+import { MAX_DOCUMENT_BYTES } from "@/lib/files/limits";
 
-export const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024; // 4 MB (fits within Vercel serverless body limits)
+export { MAX_DOCUMENT_BYTES };
 
 export type AllowedDocumentMime =
   "application/pdf" | "image/jpeg" | "image/png" | "image/webp";

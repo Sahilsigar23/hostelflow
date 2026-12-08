@@ -2,6 +2,7 @@
 
 import { Building2, MapPin, Plus, Search } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import type { ActionFeedback } from "@/app/actions/organizations";
 import { createPropertyAction } from "@/app/actions/properties";
@@ -44,6 +45,7 @@ interface PropertiesViewProps {
 const INITIAL_FEEDBACK: ActionFeedback = {};
 
 export function PropertiesView({ properties, isOwner }: PropertiesViewProps) {
+  const router = useRouter();
   const [search, setSearch] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
@@ -69,6 +71,7 @@ export function PropertiesView({ properties, isOwner }: PropertiesViewProps) {
           noticePeriodDays: "30",
           defaultDeposit: "15000.00",
         });
+        router.refresh();
       }
     });
   }

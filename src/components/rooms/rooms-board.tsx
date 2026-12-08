@@ -10,6 +10,7 @@ import {
   Wrench,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import type { ActionFeedback } from "@/app/actions/organizations";
 import {
@@ -112,6 +113,7 @@ export function RoomsBoard({
   bedQuota,
   properties,
 }: RoomsBoardProps) {
+  const router = useRouter();
   const [selectedPropertyId, setSelectedPropertyId] = useState<string>("ALL");
   const [statusFilter, setStatusFilter] = useState<"ALL" | EffectiveBedState>(
     "ALL",
@@ -233,6 +235,7 @@ export function RoomsBoard({
       if (res.status === "success") {
         setRoomTypeOpen(false);
         setRtName("");
+        router.refresh();
       }
     });
   }
@@ -246,6 +249,7 @@ export function RoomsBoard({
       if (res.status === "success") {
         setRoomOpen(false);
         setRoomNumber("");
+        router.refresh();
       }
     });
   }
@@ -259,6 +263,7 @@ export function RoomsBoard({
       if (res.status === "success") {
         setAddBedTarget(null);
         setNewBedCode("");
+        router.refresh();
       }
     });
   }
@@ -271,6 +276,7 @@ export function RoomsBoard({
       setFeedback(res);
       if (res.status === "success") {
         setEditBedTarget(null);
+        router.refresh();
       }
     });
   }
@@ -285,6 +291,7 @@ export function RoomsBoard({
       setFeedback(res);
       if (res.status === "success") {
         setMaintTarget(null);
+        router.refresh();
       }
     });
   }
@@ -296,6 +303,7 @@ export function RoomsBoard({
       setFeedback(res);
       if (res.status === "success") {
         setArchiveBedTarget(null);
+        router.refresh();
       }
     });
   }
@@ -307,6 +315,7 @@ export function RoomsBoard({
       setFeedback(res);
       if (res.status === "success") {
         setArchiveRoomTarget(null);
+        router.refresh();
       }
     });
   }

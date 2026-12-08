@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { validateCsvByteSize } from "@/lib/files/limits";
 import { requireStaffContext } from "@/lib/permissions";
 import {
   executeBulkImportCsv,
@@ -45,9 +46,7 @@ async function readCsvUploadFromForm(formData: FormData): Promise<{
   const fileEntry = formData.get("file");
 
   if (fileEntry instanceof File && fileEntry.size > 0) {
-    if (fileEntry.size > 5 * 1024 * 1024) {
-      throw new Error("CSV file must be under 5 MB.");
-    }
+    validateCsvByteSize(fileEntry.size);
     return {
       propertyId,
       fileName: fileEntry.name || "import.csv",
@@ -56,6 +55,7 @@ async function readCsvUploadFromForm(formData: FormData): Promise<{
   }
 
   if (typeof rawTextField === "string" && rawTextField.trim().length > 0) {
+    validateCsvByteSize(Buffer.byteLength(rawTextField, "utf8"));
     return {
       propertyId,
       fileName: String(formData.get("fileName") ?? "import.csv"),

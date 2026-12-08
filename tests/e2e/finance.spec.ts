@@ -1,13 +1,11 @@
 import { expect, test } from "@playwright/test";
+import { signInAsDemoRole } from "./helpers/auth";
 
 test.describe("Phase 6: Billing, payments, ledger, expenses, and checkout", () => {
   test("accountant navigates financial modules, runs billing cycle, opens resident ledger, and logs an expense", async ({
     page,
   }) => {
-    await page.goto("/login");
-    await page.getByRole("button", { name: /Accountant/i }).click();
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page).toHaveURL(/\/overview/);
+    await signInAsDemoRole(page, "Accountant", /\/overview/);
 
     // 1. Billing & Invoices
     await page.getByRole("link", { name: "Billing & Invoices" }).click();

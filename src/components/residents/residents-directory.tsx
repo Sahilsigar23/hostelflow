@@ -3,6 +3,7 @@
 import { AgreementStatus, ResidentStatus } from "@prisma/client";
 import { Plus, Search, Users } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import {
   createResidentAction,
@@ -63,6 +64,7 @@ export function ResidentsDirectory({
   properties,
   residents,
 }: ResidentsDirectoryProps) {
+  const router = useRouter();
   const [propertyFilter, setPropertyFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState<"ALL" | ResidentStatus>(
     "ALL",
@@ -110,6 +112,7 @@ export function ResidentsDirectory({
   function handleOnboardSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
+    setFeedback({});
     startTransition(async () => {
       const res = await createResidentAction(fd);
       setFeedback(res);
@@ -129,6 +132,7 @@ export function ResidentsDirectory({
           documentLastFour: "",
           portalPassword: "",
         });
+        router.refresh();
       }
     });
   }

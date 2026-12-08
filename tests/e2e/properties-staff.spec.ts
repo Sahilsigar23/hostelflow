@@ -1,14 +1,11 @@
 import { expect, test } from "@playwright/test";
+import { signInAsDemoRole, signInWithCredentials } from "./helpers/auth";
 
 test.describe("Phase 3: Properties, settings, and staff workflows", () => {
   test("admin sees scoped property only and is denied /settings and unassigned property", async ({
     page,
   }) => {
-    await page.goto("/login");
-    await page.getByRole("button", { name: /Admin/i }).click();
-    await page.getByRole("button", { name: "Sign in" }).click();
-
-    await expect(page).toHaveURL(/\/overview/);
+    await signInAsDemoRole(page, "Admin", /\/overview/);
     await page.getByRole("link", { name: "Properties" }).click();
     await expect(page).toHaveURL(/\/properties/);
     await expect(page.getByText("Koramangala Boys PG").first()).toBeVisible();
@@ -24,11 +21,7 @@ test.describe("Phase 3: Properties, settings, and staff workflows", () => {
   test("owner manages properties, settings, and staff invite/accept/revoke", async ({
     page,
   }) => {
-    await page.goto("/login");
-    await page.getByRole("button", { name: /Owner/i }).click();
-    await page.getByRole("button", { name: "Sign in" }).click();
-
-    await expect(page).toHaveURL(/\/overview/);
+    await signInAsDemoRole(page, "Owner", /\/overview/);
 
     // Check /settings
     await page.getByRole("link", { name: "Organization" }).click();
@@ -83,9 +76,7 @@ test.describe("Phase 3: Properties, settings, and staff workflows", () => {
       ),
     ).toBeVisible();
 
-    await page.getByLabel("Email", { exact: true }).fill(invitedEmail);
-    await page.getByLabel("Password", { exact: true }).fill("StaffPass#2026");
-    await page.getByRole("button", { name: "Sign in" }).click();
+    await signInWithCredentials(page, invitedEmail, "StaffPass#2026");
 
     await expect(page).toHaveURL(/\/overview/);
     await expect(page.getByText("MAINTENANCE").first()).toBeVisible();

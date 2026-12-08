@@ -2,6 +2,7 @@
 
 import { ArrowLeft, Building, Layers, Pencil, Plus } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useState, useTransition } from "react";
 import type { ActionFeedback } from "@/app/actions/organizations";
 import {
@@ -67,6 +68,7 @@ export function PropertyDetailView({
   property,
   isOwner,
 }: PropertyDetailViewProps) {
+  const router = useRouter();
   const boundUpdate = updatePropertyAction.bind(null, property.id);
   const boundAddBuilding = createBuildingAction.bind(null, property.id);
   const boundAddFloor = createFloorAction.bind(null, property.id);
@@ -126,6 +128,7 @@ export function PropertyDetailView({
       setArchiveFeedback(res);
       if (res.status === "success") {
         setArchiveOpen(false);
+        router.refresh();
       }
     });
   }
@@ -142,6 +145,7 @@ export function PropertyDetailView({
       setRenameFeedback(res);
       if (res.status === "success") {
         setEditingBuilding(null);
+        router.refresh();
       }
     });
   }
@@ -158,6 +162,7 @@ export function PropertyDetailView({
       setRenameFeedback(res);
       if (res.status === "success") {
         setEditingFloor(null);
+        router.refresh();
       }
     });
   }

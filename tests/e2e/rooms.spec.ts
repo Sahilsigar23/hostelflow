@@ -1,13 +1,11 @@
 import { expect, test } from "@playwright/test";
+import { signInAsDemoRole } from "./helpers/auth";
 
 test.describe("Phase 4: Room and bed occupancy board", () => {
   test("owner views occupancy board, filters states, and toggles maintenance on a vacant bed", async ({
     page,
   }) => {
-    await page.goto("/login");
-    await page.getByRole("button", { name: /Owner/i }).click();
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page).toHaveURL(/\/overview/);
+    await signInAsDemoRole(page, "Owner", /\/overview/);
 
     await page.getByRole("link", { name: "Rooms & Beds" }).click();
     await expect(page).toHaveURL(/\/rooms/);
@@ -29,10 +27,7 @@ test.describe("Phase 4: Room and bed occupancy board", () => {
   test("accountant views read-only room inventory without write buttons", async ({
     page,
   }) => {
-    await page.goto("/login");
-    await page.getByRole("button", { name: /Accountant/i }).click();
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page).toHaveURL(/\/overview/);
+    await signInAsDemoRole(page, "Accountant", /\/overview/);
 
     await page.getByRole("link", { name: "Rooms & Beds" }).click();
     await expect(page).toHaveURL(/\/rooms/);

@@ -1,13 +1,11 @@
 import { expect, test } from "@playwright/test";
+import { signInAsDemoRole } from "./helpers/auth";
 
 test.describe("Phase 8: Live dashboard overview charts and reports CSV exports", () => {
   test("owner inspects Overview KPIs/charts, visits Reports, and downloads scoped CSV export", async ({
     page,
   }) => {
-    await page.goto("/login");
-    await page.getByRole("button", { name: /Owner/i }).click();
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page).toHaveURL(/\/overview/);
+    await signInAsDemoRole(page, "Owner", /\/overview/);
 
     await expect(page.getByText("Bed Occupancy by Property")).toBeVisible();
     await expect(

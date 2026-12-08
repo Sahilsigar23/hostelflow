@@ -84,3 +84,19 @@ This file records work done in this repository. It does not invent test runs. Re
 - Implemented `src/modules/reports/service.ts` (`getOperationalAnalytics`, `generateReportCsv`, and `csvEscape` formula-injection neutralization), `src/app/api/exports/[type]/route.ts`, Recharts `src/components/dashboard/overview-charts.tsx`, updated `src/app/(dashboard)/overview/page.tsx`, enabled `/reports` in `DashboardShell`, and built `src/components/reports/reports-view.tsx` + `src/app/(dashboard)/reports/page.tsx`.
 - Hardened Prisma Neon connection timeouts in `src/lib/db/index.ts`, added `router.refresh()` state updates across `ResidentDetailView` actions, and finalized `README.md` with local setup and Vercel + Neon deployment instructions.
 - Authored Phase 8 tests (`tests/unit/reports-csv.test.ts`, `tests/integration/reports.test.ts`, `tests/e2e/reports-overview.spec.ts`) and verified full static checks, production build, Vitest unit/integration suites, and Playwright E2E suite.
+
+## Post-MVP Hardening & Production Readiness (`b2707ea`–`28f053e`)
+
+- Polished UI shells and overview cards (`b2707ea`, `7bd293f`) and isolated `hostelflow_test` DB runner (`scripts/run-with-test-env.mjs`, `617ccd2`).
+- Implemented `AuthRateLimit` IP/email throttling, progressive lockouts (`60s`/`300s`/`900s`), `EmailVerificationToken` + Resend HTTP API hook (`src/lib/email/mailer.ts`), and strict production `ENABLE_DEMO_LOGIN` disabled gating (`208f1b2`, `af17367`, `28f053e`); kept email verification optional (`REQUIRE_EMAIL_VERIFICATION="false"`) when Resend is unconfigured.
+- Implemented atomic `InvoiceSequence` numbering (`reserveInvoiceSequenceRange`), checkout maker-checker approval separation & unpaid dues netting (`103c01f`), configurable non-compounding `FIXED`/`PERCENTAGE` late fees (`32441d4`), WinAnsi-safe PDF invoices and CSV/XLSX/PDF exports, 4 MB private PostgreSQL document blobs (`ResidentDocumentBlob`), and FR-05 idempotent bulk CSV import (`a53c7da`, `af17367`).
+- Added GitHub Actions CI (`.github/workflows/ci.yml`), fixed `next typegen` CI typing (`1875cef`), provisioned `hostelflow_prod` with all 6 migrations, and verified CI run `48096096673` on `28f053e`.
+
+## Pre-Submission Audit & Remediation (Uncommitted Local Changes)
+
+- Fixed client refresh propagation by adding `router.refresh()` after successful mutations in `ResidentsDirectory`, `RoomsBoard`, `PropertiesView`, `StaffView`, and `PropertyDetailView`.
+- Added React hydration readiness (`useSyncExternalStore`, `data-hydrated`, disabled quick-fill controls until hydrated) to `LoginForm` plus shared Playwright auth helpers (`tests/e2e/helpers/auth.ts`).
+- Reduced `/imports` and dashboard navigation latency by memoizing request-scoped auth/context helpers with React `cache()` in `src/lib/permissions/index.ts`, removing `rowReportJson` from `listBulkImportBatches` list queries, and adding `prefetch={false}` to shell navigation links.
+- Added HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Content-Security-Policy` frame/base/form/object rules, `Referrer-Policy`, `Permissions-Policy`) in `next.config.ts`.
+- Unified CSV upload limits to 4 MB across shared limits (`src/lib/files/limits.ts`), server actions, domain validation, UI labels, docs, and unit tests.
+- Removed unused packages (`@auth/prisma-adapter`, `react-hook-form`, `@hookform/resolvers`), declared `jiti` explicitly in `devDependencies`, updated `docs/*` to match actual schema/test/commit state (`40` models, `20` enums, `6` migrations), and verified two consecutive passing 16/16 Playwright E2E runs plus full static, unit (`41/41`), integration (`29/29`), and production build checks.

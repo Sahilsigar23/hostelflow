@@ -1,8 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { CsvParseError, parseCsvText } from "@/lib/csv";
 import {
-  FileValidationError,
+  MAX_CSV_IMPORT_BYTES,
   MAX_DOCUMENT_BYTES,
+  validateCsvByteSize,
+} from "@/lib/files/limits";
+import {
+  FileValidationError,
   validateResidentDocumentBuffer,
 } from "@/lib/files/validation";
 import { bulkImportRowSchema } from "@/lib/validations/imports";
@@ -116,5 +120,14 @@ describe("CSV parser, bulk import row validation, and private file validator", (
         claimedMimeType: "application/pdf",
       }),
     ).toThrow(/4 MB/i);
+  });
+
+  test("validateCsvByteSize enforces the 4 MB serverless limit", () => {
+    expect(MAX_CSV_IMPORT_BYTES).toBe(4 * 1024 * 1024);
+    expect(() => validateCsvByteSize(MAX_CSV_IMPORT_BYTES)).not.toThrow();
+    expect(() => validateCsvByteSize(0)).toThrow(/empty/i);
+    expect(() => validateCsvByteSize(MAX_CSV_IMPORT_BYTES + 1)).toThrow(
+      /4 MB/i,
+    );
   });
 });

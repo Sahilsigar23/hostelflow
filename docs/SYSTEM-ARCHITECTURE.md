@@ -1,51 +1,39 @@
 # System architecture
 
-Phase 1 creates the folders and tooling. Business modules are empty. No route is protected because there is no session yet.
+## Runtime & Stack
 
-## Runtime
+- **Next.js 16 App Router (`next@16.5.0`)**: React 19 Server Components by default; `cacheComponents: true` and `partialPrefetching: true` enabled in `next.config.ts` with authenticated subtrees wrapped in `<Suspense>` inside `(dashboard)` and `(resident)` layouts and `connection()` in `getAuthenticatedUser()`.
+- **HTTP Security Headers (`next.config.ts`)**: Configured globally on `/(.*)` with `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), microphone=(), geolocation=()`. Production routes behind Vercel also receive platform HSTS headers.
+- **Server Mutations**: App Router Server Actions (`src/app/actions/*`) and typed Route Handlers (`src/app/api/*`) validate inputs with Zod schemas and delegate business logic and PostgreSQL transactions to `src/modules/*`. Client components invoke `router.refresh()` when refreshing revalidated Server Component data after manual `startTransition` action calls.
+- **Database**: PostgreSQL on Neon with Prisma 6 (`@prisma/client@6.19.3`). Monetary columns use `NUMERIC(14,2)` and `decimal.js` (`ROUND_HALF_UP`); JavaScript floats are avoided for financial calculations.
 
-- Next.js App Router. Server Components by default.
-- Mutations will use Server Actions that call `src/modules`. UI components will not own transactions.
-- PostgreSQL on Neon. Prisma 6. `NUMERIC(14,2)` and `decimal.js` for money, starting in the billing phase. No JavaScript floats for money.
-- Auth.js 5 (`next-auth@5.0.0-beta.32`, `@auth/core@0.41.3`) and `@auth/prisma-adapter@2.11.3` are installed only. **Verified compatibility finding:** in `@auth/core@0.41.3` (`lib/actions/callback/index.js` lines 227–278), the `Credentials` provider branch always encodes a JWT cookie and never calls `adapter.createSession()`, whereas `strategy: "database"` (`lib/actions/session.js` lines 65–120) validates cookies solely via `adapter.getSessionAndUser()`. Therefore, `Credentials` + `strategy: "database"` is unsupported out of the box.
-- **Recommended authentication architecture (Phase 2):** configure Auth.js with `Credentials` + `session: { strategy: "jwt" }`, store `userId` and `sessionVersion` inside the encrypted Auth.js JWT token, and verify `User.sessionVersion` and active `Membership.status` against PostgreSQL on every protected Server Component, Server Action, and Route Handler (`requireUser()`, `requireStaffContext()`, `requireResidentContext()`). Revoking staff access or invalidating sessions increments `User.sessionVersion` in PostgreSQL, immediately rejecting existing tokens on the next server request.
-- `next.config.ts` enables `cacheComponents: true` and `partialPrefetching: true` (Next.js 16); authenticated routes reading cookies/session will wrap dynamic reads in `Suspense` (or adjust config if incompatible with auth redirects).
+## Authentication, Sessions & Security
 
-## Tenancy (Phase 2 onward)
+- **Auth.js v5 (`next-auth@5.0.0-beta.32`, `@auth/core@0.41.3`)**: Uses `Credentials` + `session: { strategy: "jwt" }`. (`@auth/core` encodes JWT cookies for `Credentials` without calling database session adapters, so server-side session revocation uses `User.sessionVersion` checked in PostgreSQL.)
+- **Passwords**: Node built-in `crypto.scrypt` (`N=16384, r=8, p=1`) with per-password random 16-byte salts verified via `crypto.timingSafeEqual` (`src/lib/auth/password.ts`).
+- **Rate Limiting & Lockout**: `Credentials.authorize` enforces proxy-aware IP throttling (`AuthRateLimit` atomic `INSERT ... ON CONFLICT DO UPDATE`), per-email/IP failure tracking, and progressive user lockouts (`User.failedLoginAttempts`, `User.lockedUntil` for 60s / 300s / 900s) before password verification (`src/modules/auth/rate-limit.ts`).
+- **Optional Email Verification**: Token issuance (`EmailVerificationToken` storing SHA-256 `tokenHash`, 24-hour expiry, single-use `consumedAt`) and Resend HTTP API dispatch (`src/lib/email/mailer.ts`) are implemented. Enforcement is gated via `isEmailVerificationRequired()` (`REQUIRE_EMAIL_VERIFICATION="true"` and, in production, active `RESEND_API_KEY`) so signup/login stay non-blocking when `REQUIRE_EMAIL_VERIFICATION="false"`.
+- **Demo Login Guard**: `resolveDemoLoginConfig()` (`src/lib/auth/demo-config.ts`) disables quick-fill demo shortcuts unconditionally whenever `NODE_ENV === "production"` or `ENABLE_DEMO_LOGIN !== "true"`.
+- **Per-Request Session & Scope Memoization**: Every Server Component page, Server Action, and Route Handler resolves `getAuthenticatedUser()`, `resolveStaffContextForUser()`, or `resolveResidentContextForUser()` against PostgreSQL (`User.sessionVersion`, `Membership.status`, `PropertyAssignment`, `Resident.userId`). Next.js server wrappers in `src/lib/permissions/index.ts` wrap the base lookup with React `cache()` so nested layout + page renders share one DB verification pass per request, while `src/lib/permissions/guards.ts` stays uncached for direct integration testing.
 
-Every tenant table will carry `organizationId`. Property-scoped rows will also carry `propertyId`. A server helper will load the membership and reject a missing or revoked one. Client-supplied organization, property, and resident ids are filters after that check.
+## Multi-Tenancy, Operations & Financial Architecture
 
-Resident logins will resolve to one resident row inside the caller's organization. A resident action will ignore any other resident id.
+- **Tenant & Property Scoping**: Staff queries filter by `organizationId` and `allowedPropertyIds` (`OWNER` spans all non-archived organization properties; `ADMINISTRATOR`, `ACCOUNTANT`, `MAINTENANCE` require `PropertyAssignment`). `StaffCapability` separates `checkout:request` (`OWNER`, `ADMINISTRATOR`, `ACCOUNTANT`) from `checkout:approve` (`OWNER`, `ACCOUNTANT` only). Resident portal calls resolve a single linked `Resident` row for the authenticated user and ignore client-supplied resident IDs.
+- **Allocation & Occupancy**: Bed allocation, check-in, and transfer run inside PostgreSQL transactions using `SELECT ... FOR UPDATE` row locks (sorted deterministically on transfers) backed by partial unique indexes on `BedAllocation`. Maintenance beds (`BedStatus.MAINTENANCE`) are excluded from sellable vacancy.
+- **Billing, Late Fees & Checkout Settlement**: Monthly billing is idempotent on `(residentId, periodStart)`, allocates numbers atomically via `InvoiceSequence` `ON CONFLICT ... DO UPDATE`, persists `dueDate`, supports non-compounding `FIXED`/`PERCENTAGE` late fees (`dedupeKey = LATE_FEE`), renders WinAnsi-safe PDF invoices (`pdf-lib`), enforces maker-checker approval separation on checkouts, and nets open dues before capping refunds. Ledger entries (`LedgerEntry`) are append-only, separating revenue from `SecurityDeposit` liabilities.
+- **Private Documents & Bulk CSV Imports**: Uploaded files (`PDF`/`JPG`/`PNG`/`WEBP`) and bulk CSV imports share a 4 MB ceiling (`src/lib/files/limits.ts`) compatible with Vercel's serverless body limits. Document binaries live in `ResidentDocumentBlob` and stream via `/api/documents/[id]` with magic-byte validation and `Cache-Control: private, no-store`. Exports generate formula-safe CSV, Excel (`.xlsx` via `exceljs`), and landscape A4 PDFs (`/api/exports/[type]`).
 
-## Money and allocation (Phase 2 onward)
+## Folder Map
 
-- Allocation and transfer lock the bed rows in one transaction. A partial unique index will allow only one open allocation per bed.
-- Invoice generation will use a unique key of resident plus billing period.
-- Payments will require an idempotency key.
-- Ledger rows are insert-only. Corrections are new rows.
-- Refunds compare the amount with the refundable balance inside the same transaction.
-- Deposits are liabilities, not revenue.
-
-## Folder map
-
+```text
+src/app/(auth)          login, signup, verify-email, invite/[token]
+src/app/(dashboard)     owner, administrator, accountant, maintenance workspace routes
+src/app/(resident)      resident self-service portal routes
+src/app/actions         thin authenticated & Zod-validated Server Actions
+src/app/api             Auth.js, health, private documents, PDF invoices, CSV/XLSX/PDF exports
+src/components          shadcn/ui primitives, shells, charts, forms, and interactive views
+src/modules/*           transactional domain services (auth, org, properties, rooms, residents, allocations, billing, payments, ledger, checkout, expenses, maintenance, notifications, portal, imports, reports)
+src/lib                 db, auth config/policy/mailer, permissions/guards/capabilities, money, csv, pdf, exports, file validation/limits, validations
+prisma                  schema.prisma (40 models, 20 enums), 6 migrations, idempotent seed.ts
+tests                   unit (Vitest), integration (Vitest vs hostelflow_test), e2e (Playwright vs hostelflow_test)
 ```
-src/app/(auth)          login and signup, Phase 2
-src/app/(dashboard)     owner, administrator, accountant, maintenance
-src/app/(resident)      resident portal
-src/app/actions         thin server actions
-src/components/ui       shadcn
-src/components/layout   shell, Phase 2
-src/modules/*           business rules
-src/lib/auth            session helpers, Phase 2
-src/lib/db              Prisma client, Phase 2
-src/lib/permissions     server authorization, Phase 2
-prisma/schema.prisma    Core schema + private documents, bulk imports, late fees, and auth hardening
-```
-
-## Phase 1 decisions
-
-- Prisma 6.19, not Prisma 7. Prisma 7 requires Node `^20.19 || ^22.12 || >=24`. This environment is Node 20.12.0. Prisma 6 supports Node 18.18 and keeps the classic schema URL.
-- Auth.js is the beta 5.0.0-beta.32 release. `next-auth@5` is not a published tag. `npm view next-auth dist-tags` shows `latest` as 4.24.15 and `beta` as 5.0.0-beta.32.
-- shadcn `base-nova` is initialized with the button primitive. The home page does not render a button, because a button with no action would be a dead control.
-- Vitest 3, not Vitest 5. The Next.js Vitest guide says Vitest 5 and jsdom 31 need Node 24.15 or later. Unit tests use the Node environment, so jsdom is not installed. `vite-tsconfig-paths` v6 is ESM-only and Vitest 3 loads its config with `require`, so the Vitest config sets the `@` alias itself and that package is not installed.
-- Private document binary files are stored in PostgreSQL (`ResidentDocumentBlob`) with server-side RBAC/tenant authorization; no external object store or SMS/WhatsApp client is used.

@@ -1,31 +1,28 @@
 # Development phases
 
-Each phase is independently reviewable. Work stops until the current phase is approved. Nothing is committed or pushed unless requested.
+This document tracks the completed engineering milestones, hardening work, and verified commit history for HostelFlow. Nothing is committed or pushed without explicit user confirmation.
 
-| Phase | Objective                                                                                                        | Status                                    |
-| ----- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| 1     | Next.js, TypeScript, Tailwind, shadcn, Prisma, Vitest, Playwright, folder skeleton, docs                         | Committed (`063103f`)                     |
-| 2     | `hostelflow_dev` isolation, schema refinements & migration, demo seed, Auth.js (JWT + DB `sessionVersion`), RBAC | Committed (`972f9db`)                     |
-| 3     | Organization, properties, buildings, floors, staff invite and revoke                                             | Committed (`d85a2b4`)                     |
-| 4     | Room types, rooms, beds, occupancy board                                                                         | Committed (`03d472f`)                     |
-| 5     | Residents, allocation, check-in, transfer                                                                        | Committed (`111fe8b`)                     |
-| 6     | Invoices, payments, ledger, expenses, checkout and refunds                                                       | Implemented and QA-verified (uncommitted) |
-| 7     | Tickets, announcements, resident portal                                                                          | Implemented and QA-verified (uncommitted) |
-| 8     | Dashboard from database queries, CSV export, deployment docs                                                     | Implemented and QA-verified (uncommitted) |
+| Phase                               | Scope & Objective                                                                                                                                                                                         | Status / Commit                                         |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Phase 1                             | Next.js 16, TypeScript strict mode, Tailwind CSS, shadcn/ui, Prisma 6, Vitest, Playwright, folder skeleton, initial docs                                                                                  | Committed (`063103f`)                                   |
+| Phase 2                             | `hostelflow_dev` isolation, schema refinements & partial unique constraints, demo seed, Auth.js v5 (JWT + PostgreSQL `sessionVersion`), RBAC                                                              | Committed (`972f9db`)                                   |
+| Phase 3                             | Organization setup, property/building/floor hierarchy, staff invitations (`/invite/[token]`), scoped access & revocation                                                                                  | Committed (`d85a2b4`)                                   |
+| Phase 4                             | Room types, rooms, beds, sellable vs maintenance occupancy board, plan `bedQuota` enforcement                                                                                                             | Committed (`03d472f`)                                   |
+| Phase 5                             | Resident onboarding, bed reservation/check-in, ordered-lock bed transfers, stay timeline                                                                                                                  | Committed (`111fe8b`)                                   |
+| Phase 6–8                           | Billing cycle + proration, payments/idempotency, append-only ledger, deposits, checkout/refunds, expenses, maintenance tickets, announcements, resident portal, overview Recharts analytics & CSV exports | Committed (`9fe45e7`)                                   |
+| UI Polish & Test DB Isolation       | Dark sidebar theme & visual polish, `hostelflow_test` harness (`scripts/run-with-test-env.mjs`)                                                                                                           | Committed (`b2707ea`, `7bd293f`, `617ccd2`)             |
+| Auth Security Hardening             | DB-backed `AuthRateLimit`, progressive lockout, optional email verification flow, strict production `ENABLE_DEMO_LOGIN` gating                                                                            | Committed (`208f1b2`, `af17367`, `28f053e`)             |
+| Financial & Checkout Governance     | Atomic `InvoiceSequence` numbering, checkout maker-checker separation, state validation, unpaid dues netting                                                                                              | Committed (`103c01f`)                                   |
+| Late Fees & Multi-Format Exports    | Configurable non-compounding `FIXED`/`PERCENTAGE` late fees, `dueDate` backfill, PDF invoices, `.xlsx`/`.pdf` exports                                                                                     | Committed (`32441d4`)                                   |
+| Private Documents & Bulk CSV Import | 4 MB private `ResidentDocumentBlob` storage with magic-byte checks; FR-05 CSV template, preview, partial transactional import & error CSV                                                                 | Committed (`a53c7da`, `af17367`)                        |
+| CI & Deployment Verification        | GitHub Actions workflow (`.github/workflows/ci.yml`), route typegen CI fix, Vercel production deployment (`hostelflow_prod`)                                                                              | Committed (`b045cb3`, `1875cef`, `28f053e`)             |
+| Pre-Submission Remediation          | Client `router.refresh()` fixes, login hydration readiness, React `cache()` request deduplication, `next.config.ts` security headers, 4 MB CSV alignment, unused dep cleanup, doc synchronization         | Implemented locally (uncommitted pending user approval) |
 
-## Phase 5 acceptance
+## Verification Gate for Pre-Submission Remediation
 
-- Resident onboarding (`/residents`) stores profile, emergency contact, agreement status, optional document metadata (last 4 chars only), and optional portal login (`Resident.userId`).
-- Bed reservations, immediate/post-hold check-ins (requiring `rulesAcknowledged`), and bed transfers run inside PostgreSQL transactions using `FOR UPDATE` row locking and partial unique indexes (`BedAllocation_active_bed_unique` and `BedAllocation_active_resident_unique`).
-- Failed transfers roll back cleanly and preserve the previous active allocation; maintenance beds are blocked from allocation or transfer.
-- Unit, integration, and E2E tests written (`validations-residents.test.ts`, `allocations.test.ts`, `residents-allocations.spec.ts`); full test suite execution deferred to Phase 8 QA.
+All fixes target existing stability, security headers, size consistency, and documentation drift without schema changes, database migrations, or production modifications:
 
-## Suggested commit
-
-Do not run this until it is explicitly requested.
-
-```bash
-git add .
-git status
-git commit -m "feat: add resident onboarding and allocation"
-```
+- Client mutations across `ResidentsDirectory`, `RoomsBoard`, `PropertiesView`, `StaffView`, and `PropertyDetailView` call `router.refresh()` cleanly upon success.
+- `/login` prevents clicking quick-fill demo controls or submitting before React hydration attaches event handlers.
+- Request-level `React.cache` deduplication and lean `listBulkImportBatches` column selection eliminate `/imports` timeouts under Playwright.
+- HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Content-Security-Policy` frame/base/form/object directives, `Referrer-Policy`, `Permissions-Policy`), 4 MB CSV validation parity, and dependency cleanup (`@auth/prisma-adapter`, `react-hook-form`, `@hookform/resolvers` removed; `jiti` declared in `devDependencies`) are verified by full regression runs before approval to commit/push/deploy.
