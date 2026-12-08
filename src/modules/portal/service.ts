@@ -1,6 +1,12 @@
-import { AllocationStatus, PaymentStatus, TicketStatus } from "@prisma/client";
+import {
+  AllocationStatus,
+  DocumentVerification,
+  PaymentStatus,
+  TicketStatus,
+} from "@prisma/client";
 import Decimal from "decimal.js";
 import { db } from "@/lib/db";
+import { validateResidentDocumentBuffer } from "@/lib/files/validation";
 import { formatMoneyString, toDecimal } from "@/lib/money";
 import {
   NotFoundError,
@@ -14,6 +20,7 @@ import {
   type CreateResidentTicketInput,
   type ReopenResidentTicketInput,
 } from "@/lib/validations/operations";
+import { addResidentDocumentSchema } from "@/lib/validations/residents";
 import { ConflictError } from "@/modules/auth/service";
 import { computeResidentBalancesFromLedger } from "@/modules/ledger/service";
 
@@ -570,6 +577,10 @@ export async function getResidentDocumentsView(ctx: ResidentContext) {
       id: d.id,
       type: d.documentType,
       lastFour: d.lastFour,
+      fileName: d.fileName,
+      mimeType: d.mimeType,
+      byteSize: d.byteSize,
+      hasFile: Boolean(d.fileName),
       verification: d.status,
       createdAt: d.createdAt.toISOString().slice(0, 10),
     })),
@@ -583,5 +594,103 @@ export async function getResidentDocumentsView(ctx: ResidentContext) {
       startDate: a.startDate.toISOString().slice(0, 10),
       endDate: a.endDate ? a.endDate.toISOString().slice(0, 10) : null,
     })),
+  };
+}
+
+export async function uploadPrivateResidentDocumentForPortal(
+  ctx: ResidentContext,
+  input: {
+    documentType: string;
+    lastFour: string;
+    fileName: string;
+    claimedMimeType?: string | null;
+    bytes: Uint8Array;
+  },
+) {
+  const parsedMeta = addResidentDocumentSchema.parse({
+    residentId: ctx.resident.id,
+    documentType: input.documentType,
+    lastFour: input.lastFour,
+  });
+
+  const validatedFile = validateResidentDocumentBuffer({
+    bytes: input.bytes,
+    originalName: input.fileName,
+    claimedMimeType: input.claimedMimeType,
+  });
+
+  return db.$transaction(async (tx) => {
+    const doc = await tx.residentDocument.create({
+      data: {
+        residentId: ctx.resident.id,
+        documentType: parsedMeta.documentType,
+        lastFour: parsedMeta.lastFour,
+        fileName: validatedFile.fileName,
+        mimeType: validatedFile.mimeType,
+        byteSize: validatedFile.byteSize,
+        sha256: validatedFile.sha256,
+        uploadedByUserId: ctx.user.id,
+        status: DocumentVerification.PENDING,
+        blob: {
+          create: {
+            data: Buffer.from(input.bytes),
+          },
+        },
+      },
+      select: {
+        id: true,
+        documentType: true,
+        lastFour: true,
+        fileName: true,
+        mimeType: true,
+        byteSize: true,
+        status: true,
+        createdAt: true,
+      },
+    });
+
+    await writeAuditLog(tx, {
+      organizationId: ctx.organization.id,
+      actorId: ctx.user.id,
+      action: "RESIDENT_PORTAL_DOCUMENT_UPLOADED",
+      entityType: "ResidentDocument",
+      entityId: doc.id,
+      summary: `Resident uploaded private ${doc.documentType} (*${doc.lastFour}, ${doc.byteSize} bytes).`,
+    });
+
+    return doc;
+  });
+}
+
+export async function getPrivateResidentDocumentForPortal(
+  ctx: ResidentContext,
+  documentId: string,
+) {
+  const doc = await db.residentDocument.findUnique({
+    where: { id: documentId },
+    include: {
+      resident: { select: { id: true, organizationId: true } },
+      blob: { select: { data: true } },
+    },
+  });
+
+  if (
+    !doc ||
+    doc.resident.organizationId !== ctx.organization.id ||
+    doc.residentId !== ctx.resident.id
+  ) {
+    throw new NotFoundError("Document not found");
+  }
+  if (!doc.blob || !doc.mimeType || !doc.fileName) {
+    throw new NotFoundError(
+      "No uploaded binary file is attached to this document",
+    );
+  }
+
+  return {
+    id: doc.id,
+    fileName: doc.fileName,
+    mimeType: doc.mimeType,
+    bytes: doc.blob.data,
   };
 }

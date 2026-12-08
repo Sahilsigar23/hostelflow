@@ -6,6 +6,7 @@ import {
 } from "@prisma/client";
 import { hashPassword } from "@/lib/auth/password";
 import { db } from "@/lib/db";
+import { validateResidentDocumentBuffer } from "@/lib/files/validation";
 import {
   ForbiddenError,
   NotFoundError,
@@ -214,6 +215,10 @@ export async function getScopedResidentDetail(
         id: d.id,
         documentType: d.documentType,
         lastFour: d.lastFour,
+        fileName: d.fileName,
+        mimeType: d.mimeType,
+        byteSize: d.byteSize,
+        hasFile: Boolean(d.fileName),
         status: d.status,
         createdAt: d.createdAt.toISOString(),
       })),
@@ -605,4 +610,126 @@ export async function enableResidentPortalAccess(
 
     return { userId };
   });
+}
+
+export async function uploadPrivateResidentDocumentForStaff(
+  ctx: StaffContext,
+  input: {
+    residentId: string;
+    documentType: string;
+    lastFour: string;
+    fileName: string;
+    claimedMimeType?: string | null;
+    bytes: Uint8Array;
+  },
+) {
+  if (!hasStaffCapability(ctx.role, "residents:write")) {
+    throw new ForbiddenError("Resident write permission required");
+  }
+
+  const parsedMeta = addResidentDocumentSchema.parse({
+    residentId: input.residentId,
+    documentType: input.documentType,
+    lastFour: input.lastFour,
+  });
+
+  const validatedFile = validateResidentDocumentBuffer({
+    bytes: input.bytes,
+    originalName: input.fileName,
+    claimedMimeType: input.claimedMimeType,
+  });
+
+  return db.$transaction(async (tx) => {
+    const resident = await tx.resident.findFirst({
+      where: {
+        id: parsedMeta.residentId,
+        organizationId: ctx.organization.id,
+      },
+      select: { id: true, propertyId: true, firstName: true, lastName: true },
+    });
+    if (!resident) {
+      throw new NotFoundError("Resident not found");
+    }
+    if (!ctx.allowedPropertyIds.includes(resident.propertyId)) {
+      throw new ForbiddenError("Resident is outside your authorized scope");
+    }
+
+    const doc = await tx.residentDocument.create({
+      data: {
+        residentId: resident.id,
+        documentType: parsedMeta.documentType,
+        lastFour: parsedMeta.lastFour,
+        fileName: validatedFile.fileName,
+        mimeType: validatedFile.mimeType,
+        byteSize: validatedFile.byteSize,
+        sha256: validatedFile.sha256,
+        uploadedByUserId: ctx.user.id,
+        status: DocumentVerification.PENDING,
+        blob: {
+          create: {
+            data: Buffer.from(input.bytes),
+          },
+        },
+      },
+      select: {
+        id: true,
+        documentType: true,
+        lastFour: true,
+        fileName: true,
+        mimeType: true,
+        byteSize: true,
+        status: true,
+        createdAt: true,
+      },
+    });
+
+    await writeAuditLog(tx, {
+      organizationId: ctx.organization.id,
+      actorId: ctx.user.id,
+      action: "RESIDENT_DOCUMENT_UPLOADED",
+      entityType: "ResidentDocument",
+      entityId: doc.id,
+      summary: `Uploaded private ${doc.documentType} (*${doc.lastFour}, ${doc.byteSize} bytes) for ${resident.firstName} ${resident.lastName}.`,
+    });
+
+    return doc;
+  });
+}
+
+export async function getPrivateResidentDocumentForStaff(
+  ctx: StaffContext,
+  documentId: string,
+) {
+  if (!hasStaffCapability(ctx.role, "residents:read")) {
+    throw new ForbiddenError("Resident read permission required");
+  }
+
+  const doc = await db.residentDocument.findUnique({
+    where: { id: documentId },
+    include: {
+      resident: {
+        select: { id: true, organizationId: true, propertyId: true },
+      },
+      blob: { select: { data: true } },
+    },
+  });
+
+  if (!doc || doc.resident.organizationId !== ctx.organization.id) {
+    throw new NotFoundError("Resident document not found");
+  }
+  if (!ctx.allowedPropertyIds.includes(doc.resident.propertyId)) {
+    throw new ForbiddenError("Resident is outside your authorized scope");
+  }
+  if (!doc.blob || !doc.mimeType || !doc.fileName) {
+    throw new NotFoundError(
+      "No uploaded binary file is attached to this document",
+    );
+  }
+
+  return {
+    id: doc.id,
+    fileName: doc.fileName,
+    mimeType: doc.mimeType,
+    bytes: doc.blob.data,
+  };
 }

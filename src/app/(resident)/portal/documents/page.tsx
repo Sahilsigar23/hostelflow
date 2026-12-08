@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import { Download } from "lucide-react";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { PortalDocumentUploadForm } from "@/components/portal/document-upload-form";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -90,10 +93,12 @@ async function PortalDocumentsContent() {
         <CardHeader>
           <CardTitle className="text-base">Verified ID Metadata</CardTitle>
           <CardDescription>
-            Full government ID numbers are never stored or exposed.
+            Files are stored privately with tenant and resident authorization
+            checks and never exposed via public URLs.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
+          <PortalDocumentUploadForm />
           {data.documents.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               No identification records added yet.
@@ -102,7 +107,7 @@ async function PortalDocumentsContent() {
             <div className="space-y-2">
               {data.documents.map((doc) => (
                 <div
-                  className="flex items-center justify-between rounded-md border p-3 text-sm"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm"
                   key={doc.id}
                 >
                   <div>
@@ -110,8 +115,32 @@ async function PortalDocumentsContent() {
                     <span className="ml-2 font-mono text-xs text-muted-foreground">
                       ****{doc.lastFour}
                     </span>
+                    {doc.fileName ? (
+                      <p className="text-xs text-muted-foreground">
+                        {doc.fileName} (
+                        {doc.byteSize
+                          ? `${Math.max(1, Math.round(doc.byteSize / 1024))} KB`
+                          : "private file"}
+                        )
+                      </p>
+                    ) : null}
                   </div>
-                  <Badge variant="outline">{doc.verification}</Badge>
+                  <div className="flex items-center gap-2">
+                    {doc.hasFile ? (
+                      <a
+                        className={buttonVariants({
+                          size: "sm",
+                          variant: "outline",
+                        })}
+                        download
+                        href={`/api/documents/${doc.id}`}
+                      >
+                        <Download className="mr-1 h-3.5 w-3.5" />
+                        Download
+                      </a>
+                    ) : null}
+                    <Badge variant="outline">{doc.verification}</Badge>
+                  </div>
                 </div>
               ))}
             </div>

@@ -11,6 +11,7 @@ import {
   ArrowRightLeft,
   BedDouble,
   CheckCircle2,
+  Download,
   FileCheck,
   KeyRound,
   Plus,
@@ -67,6 +68,10 @@ export interface ResidentDetailData {
     id: string;
     documentType: string;
     lastFour: string;
+    fileName: string | null;
+    mimeType: string | null;
+    byteSize: number | null;
+    hasFile: boolean;
     status: DocumentVerification;
     createdAt: string;
   }>;
@@ -165,6 +170,7 @@ export function ResidentDetailView({
 
   const [docType, setDocType] = useState("");
   const [docLastFour, setDocLastFour] = useState("");
+  const [docFile, setDocFile] = useState<File | null>(null);
   const [portalPassword, setPortalPassword] = useState("");
 
   function handleAllocBedChange(nextId: string) {
@@ -250,12 +256,45 @@ export function ResidentDetailView({
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     startTransition(async () => {
+      if (docFile) {
+        const uploadFd = new FormData();
+        uploadFd.set("residentId", resident.id);
+        uploadFd.set("documentType", docType);
+        uploadFd.set("lastFour", docLastFour);
+        uploadFd.set("file", docFile);
+        const resp = await fetch("/api/documents/upload", {
+          method: "POST",
+          body: uploadFd,
+        });
+        const payload = (await resp.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        if (!resp.ok) {
+          setFeedback({
+            status: "error",
+            message: payload.error ?? "Document upload failed.",
+          });
+          return;
+        }
+        setFeedback({
+          status: "success",
+          message: "Private document uploaded and metadata recorded.",
+        });
+        setDocOpen(false);
+        setDocType("");
+        setDocLastFour("");
+        setDocFile(null);
+        router.refresh();
+        return;
+      }
+
       const res = await addResidentDocumentAction(fd);
       setFeedback(res);
       if (res.status === "success") {
         setDocOpen(false);
         setDocType("");
         setDocLastFour("");
+        setDocFile(null);
         router.refresh();
       }
     });
@@ -662,29 +701,53 @@ export function ResidentDetailView({
                         {doc.status}
                       </Badge>
                     </div>
+                    {doc.fileName ? (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {doc.fileName} (
+                        {doc.byteSize
+                          ? `${Math.max(1, Math.round(doc.byteSize / 1024))} KB`
+                          : "private file"}
+                        )
+                      </p>
+                    ) : null}
                   </div>
-                  {canWriteResidents ? (
-                    <div className="flex gap-1.5">
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="outline"
-                        disabled={isPending}
-                        onClick={() => handleVerifyDoc(doc.id, "VERIFIED")}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {doc.hasFile ? (
+                      <a
+                        className={buttonVariants({
+                          size: "xs",
+                          variant: "outline",
+                        })}
+                        download
+                        href={`/api/documents/${doc.id}`}
                       >
-                        Verify
-                      </Button>
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="ghost"
-                        disabled={isPending}
-                        onClick={() => handleVerifyDoc(doc.id, "REJECTED")}
-                      >
-                        Reject
-                      </Button>
-                    </div>
-                  ) : null}
+                        <Download className="mr-1 size-3" />
+                        Download
+                      </a>
+                    ) : null}
+                    {canWriteResidents ? (
+                      <>
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="outline"
+                          disabled={isPending}
+                          onClick={() => handleVerifyDoc(doc.id, "VERIFIED")}
+                        >
+                          Verify
+                        </Button>
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="ghost"
+                          disabled={isPending}
+                          onClick={() => handleVerifyDoc(doc.id, "REJECTED")}
+                        >
+                          Reject
+                        </Button>
+                      </>
+                    ) : null}
+                  </div>
                 </div>
               ))
             )}
@@ -1018,6 +1081,17 @@ export function ResidentDetailView({
               value={docLastFour}
               onChange={(e) => setDocLastFour(e.target.value)}
               placeholder="4821"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="add-doc-file">
+              Private file (optional, PDF/JPG/PNG/WEBP max 5 MB)
+            </Label>
+            <Input
+              id="add-doc-file"
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+              onChange={(e) => setDocFile(e.target.files?.[0] ?? null)}
             />
           </div>
           <div className="flex justify-end gap-2">

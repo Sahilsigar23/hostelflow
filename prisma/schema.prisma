@@ -137,6 +137,12 @@ enum LateFeeType {
   PERCENTAGE
 }
 
+enum BulkImportStatus {
+  COMPLETED
+  PARTIAL
+  FAILED
+}
+
 model User {
   id                      String                   @id @default(cuid())
   name                    String?
@@ -163,6 +169,8 @@ model User {
   checkoutsApproved       Checkout[]               @relation("CheckoutApprover")
   checkoutsSettled        Checkout[]               @relation("CheckoutSettler")
   deductionsCreated       DepositDeduction[]       @relation("DeductionCreator")
+  documentsUploaded       ResidentDocument[]       @relation("DocumentUploader")
+  importBatchesUploaded   BulkImportBatch[]        @relation("ImportUploader")
   createdAt               DateTime                 @default(now())
   updatedAt               DateTime                 @updatedAt
 }
@@ -242,10 +250,11 @@ model Organization {
   expenses     Expense[]
   tickets      Ticket[]
   announcements Announcement[]
-  auditLogs        AuditLog[]
-  invitations      Invitation[]
-  invoiceSequences InvoiceSequence[]
-  createdAt        DateTime          @default(now())
+  auditLogs         AuditLog[]
+  invitations       Invitation[]
+  invoiceSequences  InvoiceSequence[]
+  bulkImportBatches BulkImportBatch[]
+  createdAt         DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
 }
 
@@ -292,6 +301,7 @@ model Property {
   tickets           Ticket[]
   announcements     Announcement[]
   invitationTargets InvitationProperty[]
+  bulkImportBatches BulkImportBatch[]
   createdAt         DateTime             @default(now())
   updatedAt         DateTime             @updatedAt
 
@@ -441,15 +451,52 @@ model EmergencyContact {
 }
 
 model ResidentDocument {
-  id           String               @id @default(cuid())
-  residentId   String
-  documentType String
-  lastFour     String
-  status       DocumentVerification @default(PENDING)
-  resident     Resident             @relation(fields: [residentId], references: [id], onDelete: Cascade)
-  createdAt    DateTime             @default(now())
+  id               String                @id @default(cuid())
+  residentId       String
+  documentType     String
+  lastFour         String
+  fileName         String?
+  mimeType         String?
+  byteSize         Int?
+  sha256           String?
+  uploadedByUserId String?
+  status           DocumentVerification  @default(PENDING)
+  resident         Resident              @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  uploadedBy       User?                 @relation("DocumentUploader", fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+  blob             ResidentDocumentBlob?
+  createdAt        DateTime              @default(now())
 
   @@index([residentId])
+}
+
+model ResidentDocumentBlob {
+  id         String           @id @default(cuid())
+  documentId String           @unique
+  data       Bytes
+  document   ResidentDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  createdAt  DateTime         @default(now())
+}
+
+model BulkImportBatch {
+  id               String           @id @default(cuid())
+  organizationId   String
+  propertyId       String
+  uploadedByUserId String
+  fileName         String
+  fileHash         String
+  status           BulkImportStatus
+  totalRows        Int
+  createdCount     Int              @default(0)
+  skippedCount     Int              @default(0)
+  failedCount      Int              @default(0)
+  rowReportJson    Json
+  organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  property         Property         @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  uploadedBy       User             @relation("ImportUploader", fields: [uploadedByUserId], references: [id], onDelete: Cascade)
+  createdAt        DateTime         @default(now())
+
+  @@index([organizationId, propertyId, createdAt])
+  @@index([organizationId, fileHash])
 }
 
 model BedAllocation {
@@ -568,12 +615,14 @@ model LedgerEntry {
   memo           String
   invoiceId      String?
   paymentId      String?
+  idempotencyKey String?
   organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   resident       Resident        @relation(fields: [residentId], references: [id], onDelete: Cascade)
   invoice        Invoice?        @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
   payment        Payment?        @relation(fields: [paymentId], references: [id], onDelete: SetNull)
   createdAt      DateTime        @default(now())
 
+  @@unique([organizationId, idempotencyKey])
   @@index([residentId, createdAt])
 }
 

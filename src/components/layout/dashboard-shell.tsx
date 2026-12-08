@@ -7,6 +7,7 @@ import {
   Building2,
   CreditCard,
   DoorOpen,
+  FileUp,
   LayoutDashboard,
   Megaphone,
   Menu,
@@ -43,6 +44,7 @@ const READY_ROUTES = new Set([
   "/properties",
   "/rooms",
   "/residents",
+  "/imports",
   "/billing",
   "/payments",
   "/checkout",
@@ -73,6 +75,12 @@ const NAV_ITEMS: NavItem[] = [
     label: "Residents",
     capability: "residents:read",
     icon: Users,
+  },
+  {
+    href: "/imports",
+    label: "Bulk CSV Import",
+    capability: "residents:write",
+    icon: FileUp,
   },
   {
     href: "/billing",
