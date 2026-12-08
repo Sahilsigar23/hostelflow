@@ -10,8 +10,10 @@ test("home page introduces HostelFlow and links to sign in and signup", async ({
       name: /Make room\s*for\s*better\s*living\./i,
     }),
   ).toBeVisible();
-  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Start your workspace" }),
+    page.getByRole("link", { name: "Sign in" }).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Start your workspace" }).first(),
   ).toBeVisible();
 });

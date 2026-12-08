@@ -39,7 +39,7 @@ export default defineConfig({
     trace: "on-first-retry",
   },
   webServer: {
-    command: "npm run dev -- --port 3001",
+    command: "npx next dev --webpack --port 3001",
     url: "http://127.0.0.1:3001",
     reuseExistingServer: false,
     timeout: 120_000,

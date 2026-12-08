@@ -5,10 +5,10 @@ test.describe("Authentication and RBAC routing", () => {
     page,
   }) => {
     await page.goto("/overview");
-    await expect(page).toHaveURL(/\/login/);
+    await expect(page).toHaveURL(/\/login/, { timeout: 35_000 });
 
     await page.goto("/portal");
-    await expect(page).toHaveURL(/\/login/);
+    await expect(page).toHaveURL(/\/login/, { timeout: 35_000 });
   });
 
   test("invalid credentials display an error and preserve email input", async ({

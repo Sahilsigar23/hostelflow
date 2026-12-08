@@ -39,10 +39,8 @@ src/modules/*           business rules
 src/lib/auth            session helpers, Phase 2
 src/lib/db              Prisma client, Phase 2
 src/lib/permissions     server authorization, Phase 2
-prisma/schema.prisma    35 models, 18 enums (local migration unapplied)
+prisma/schema.prisma    Core schema + private documents, bulk imports, late fees, and auth hardening
 ```
-
-Empty directories contain `.gitkeep` so Git can track them.
 
 ## Phase 1 decisions
 
@@ -50,4 +48,4 @@ Empty directories contain `.gitkeep` so Git can track them.
 - Auth.js is the beta 5.0.0-beta.32 release. `next-auth@5` is not a published tag. `npm view next-auth dist-tags` shows `latest` as 4.24.15 and `beta` as 5.0.0-beta.32.
 - shadcn `base-nova` is initialized with the button primitive. The home page does not render a button, because a button with no action would be a dead control.
 - Vitest 3, not Vitest 5. The Next.js Vitest guide says Vitest 5 and jsdom 31 need Node 24.15 or later. Unit tests use the Node environment, so jsdom is not installed. `vite-tsconfig-paths` v6 is ESM-only and Vitest 3 loads its config with `require`, so the Vitest config sets the `@` alias itself and that package is not installed.
-- No payment gateway, file storage, email, or WhatsApp client is installed.
+- Private document binary files are stored in PostgreSQL (`ResidentDocumentBlob`) with server-side RBAC/tenant authorization; no external object store or SMS/WhatsApp client is used.

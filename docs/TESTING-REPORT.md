@@ -1,105 +1,65 @@
-# Testing report
+# HostelFlow — Verification & Testing Report
 
-Phase 1 checks the toolchain, the placeholder page, and the database connection. There are no product rules yet. These results are from the commands run in this workspace on 6 December 2026. Node is v20.12.0.
+**Verification Date:** 2026-12-08  
+**Target Test Database:** `hostelflow_test` (isolated PostgreSQL test database loaded via `.env.test` and `scripts/run-with-test-env.mjs`; automated suites never target `hostelflow_dev` or `neondb`).  
+**Verification Principle:** Every status entry below reflects commands actually executed in the workspace on `2026-12-08` after remediation changes. Prior intermediate failures discovered during remediation are explicitly noted alongside their fixes.
 
-## Commands and results
+## Executed Verification Summary
 
-| Command                           | Result                                                                                                  |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `npx prettier --write .`          | Exit 0. Reformatted a few docs, `globals.css`, and `src/components/ui/button.tsx`.                      |
-| `npm run lint`                    | Exit 0. ESLint 10 prints an engine warning because it prefers Node `^20.19`. The lint itself completed. |
-| `npm run typecheck`               | Exit 0.                                                                                                 |
-| `npm run db:validate`             | Exit 0. Schema is valid. Validation used placeholder URLs in the shell, not the Neon password.          |
-| `npm run db:generate`             | Exit 0. Prisma Client 6.19.3 generated.                                                                 |
-| `npm test`                        | Exit 0 after a config fix. 1 file, 1 test passed (`cn` merges `px-2` and `px-4` to `px-4`).             |
-| `npx playwright install chromium` | Exit 0.                                                                                                 |
-| `npm run test:e2e`                | Exit 0 on the second and third runs. 1 test passed.                                                     |
-| `npm run build`                   | Exit 0. Next.js 16.5.0 compiled, typechecked, and prerendered `/` and `/_not-found`.                    |
-| Database `SELECT 1`               | Pooled `DATABASE_URL` and direct `DIRECT_URL` both returned `[{ "ok": 1 }]`. No tables were created.    |
+| Check                    | Exact Command              | Outcome | Scope & Observed Counts                                                |
+| ------------------------ | -------------------------- | ------- | ---------------------------------------------------------------------- |
+| Code Formatting          | `npm run format:check`     | Passed  | `prettier --check .` (0 formatting warnings)                           |
+| ESLint                   | `npm run lint`             | Passed  | `eslint .` (0 errors)                                                  |
+| TypeScript Strict Check  | `npm run typecheck`        | Passed  | `tsc --noEmit` (0 errors)                                              |
+| Prisma Schema Validation | `npm run db:validate`      | Passed  | `prisma validate` (`prisma\schema.prisma`)                             |
+| Test Database Migrations | `npm run db:migrate:test`  | Passed  | 6 migrations applied on `hostelflow_test`                              |
+| Production Build         | `npm run build`            | Passed  | `next build` (Next.js 16.5.0 Turbopack, 37 routes compiled/generated)  |
+| Vitest Unit Suite        | `npm run test`             | Passed  | 14 test files, **37 / 37 tests passed** (3.15s)                        |
+| Vitest Integration Suite | `npm run test:integration` | Passed  | 9 test files, **28 / 28 tests passed** on `hostelflow_test` (574.68s)  |
+| Playwright E2E Suite     | `npm run test:e2e`         | Passed  | 8 spec files, **16 / 16 tests passed** against `127.0.0.1:3001` (6.7m) |
 
-## Failures and fixes
+## Unit Test Coverage (`npm run test`)
 
-- The first `npm test` failed to load `vitest.config.ts`: `vite-tsconfig-paths` v6 is ESM-only, and Vitest 3 loads the config with `require()`. The config now sets the `@` alias with `path.resolve`, and `vite-tsconfig-paths` was uninstalled. The rerun passed.
-- The first Playwright run failed because port 3000 was already serving a different Next.js app (`Nemotron 3 nvidia`). That process was left running. Playwright now starts this app on port 3001 and does not reuse an existing server. The rerun passed.
-- Next.js warned that cross-origin dev requests from `127.0.0.1` were blocked. `allowedDevOrigins` includes `127.0.0.1`. The following Playwright run passed without that warning.
-- Passing the direct URL on the PowerShell command line split the value at `&channel_binding`. Prisma's own `.env` loader is not affected. The connection check was repeated from Node with the URL kept as one argument. Both hosts succeeded.
-- `npm install` of the dev tools failed once with `Cannot read properties of null (reading 'edgesOut')`. The next install completed.
-- `npm uninstall vite-tsconfig-paths` reported 7 audit findings (1 moderate, 4 high, 2 critical) in the dependency tree. `npm audit fix --force` was not run, because that flag can upgrade packages to breaking versions. No product code uses those paths yet.
+- `tests/unit/auth-rate-limit.test.ts` (3 tests): progressive lockout duration, email/IP key normalization, production vs non-production demo login flag.
+- `tests/unit/validations-auth.test.ts` (2 tests): signup/login Zod schemas.
+- `tests/unit/permissions.test.ts` (4 tests): role capability matrix including separate `checkout:request` and `checkout:approve`.
+- `tests/unit/money.test.ts` (4 tests): `decimal.js` arithmetic, formatting, mid-month cycle bounds and proration.
+- `tests/unit/checkout-billing.test.ts` (2 tests): `parseInvoiceSequenceNumber` & `calculateNetRefundableDeposit`.
+- `tests/unit/late-fees-and-exports.test.ts` (4 tests): `computeInvoiceDueDate`, non-compounding capped `computeLateFeeAmount`, `%PDF-` invoice/report PDF buffers, formula-safe `.xlsx` generation.
+- `tests/unit/imports-and-files.test.ts` (3 tests): RFC-4180 CSV parser (BOM/CRLF/quoted strings), bulk import Zod validation (bed start date + opening-balance effective date/period), magic-byte document validator.
+- Existing suites (`password.test.ts` 2, `cn.test.ts` 1, `validations-operations.test.ts` 2, `rooms-availability.test.ts` 3, `validations-residents.test.ts` 3, `validations-org.test.ts` 2, `reports-csv.test.ts` 2): all passed.
 
-## Not run
+## Integration Test Coverage (`npm run test:integration` against `hostelflow_test`)
 
-No allocation, billing, or authorization tests. Those belong to later phases.
+- `tests/integration/auth-rbac.test.ts` (4 tests): property scoping, role restrictions, cross-tenant denial, sessionVersion revocation, partial unique index bed lock.
+- `tests/integration/auth-security.test.ts` (3 tests): authoritative `Credentials.authorize` rate limiting, progressive account lockout, per-IP throttling, email verification enforcement & single-use tokens.
+- `tests/integration/properties-staff.test.ts` (3 tests): property hierarchy, archival guards, staff invite/accept/revoke lifecycle.
+- `tests/integration/rooms.test.ts` (3 tests): role boundaries, maintenance blocks, bed quota enforcement.
+- `tests/integration/allocations.test.ts` (3 tests): cross-property denial, concurrent bed allocation single winner, maintenance block & failed transfer rollback.
+- `tests/integration/finance.test.ts` (4 tests): finance RBAC, proration/payments/deposit separation, atomic dues netting & concurrent invoice sequence allocation, grace-period/capped/non-compounding late fees with duplicate prevention and PDF invoice scoping.
+- `tests/integration/operations-portal.test.ts` (2 tests): maintenance ticket lifecycle, resident portal isolation, deduplicated notifications.
+- `tests/integration/reports.test.ts` (4 tests): role/property scoping for operational analytics, CSV, XLSX, and PDF exports.
+- `tests/integration/documents-and-imports.test.ts` (2 tests): FR-04 private document uploads & cross-property/cross-resident access denial; FR-05 CSV preview, validation, duplicate detection, recoverable partial batch execution, and idempotent re-import.
 
-## Phase 1 re-verification (6 December 2026, 18:26 IST)
+## End-to-End Coverage (`npm run test:e2e`, Chromium)
 
-| Command                     | Result                                                                                                                                       |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run format:check`      | Exit 0. All matched files use Prettier code style.                                                                                           |
-| `npm run lint`              | Exit 0 (`eslint .`).                                                                                                                         |
-| `npm run typecheck`         | Exit 0 (`tsc --noEmit`).                                                                                                                     |
-| `npm run db:validate`       | Exit 0 (`prisma/schema.prisma` with 35 models, 18 enums is valid).                                                                           |
-| `npm run db:generate`       | Exit 0 (`@prisma/client` v6.19.3 generated).                                                                                                 |
-| `npm test`                  | Exit 0 (`tests/unit/cn.test.ts`, 1 test passed).                                                                                             |
-| `npm run test:e2e`          | Exit 0 (`tests/e2e/home.spec.ts`, 1 passed on Chromium).                                                                                     |
-| `npm run build`             | Exit 0 (`next build` compiled and prerendered `/` and `/_not-found`).                                                                        |
-| `npx prisma migrate status` | Exit 1 (expected mismatch: local `20261206124000_init` unapplied; Neon `neondb` has `20261206091232_init` with 27 tables and existing rows). |
+Executed against `npx next dev --webpack --port 3001` backed by seeded `hostelflow_test` (`ENABLE_DEMO_LOGIN="true"`):
 
-## Phase 2 verification (6 December 2026)
+- `tests/e2e/home.spec.ts` (1 test): marketing landing page CTAs.
+- `tests/e2e/auth.spec.ts` (6 tests): unauthenticated redirects, invalid password handling, Owner, Resident, and Maintenance login/RBAC routing, mobile viewport overflow check.
+- `tests/e2e/properties-staff.spec.ts` (2 tests): scoped Administrator denials, Owner settings/property/staff invite acceptance flow.
+- `tests/e2e/rooms.spec.ts` (2 tests): Owner maintenance toggles and Accountant read-only inventory view.
+- `tests/e2e/residents-allocations.spec.ts` (1 test): resident onboarding, reservation, and check-in timeline.
+- `tests/e2e/finance.spec.ts` (1 test): Accountant billing cycle generation, payment recording, checkout page, and expense logging.
+- `tests/e2e/operations-portal.spec.ts` (2 tests): Resident portal tickets/payments/notices/documents and staff maintenance/announcements.
+- `tests/e2e/reports-overview.spec.ts` (1 test): Overview KPIs, Reports CSV/XLSX/PDF export downloads, and Bulk CSV Import template endpoint.
 
-| Command                                                     | Result                                                                                                                                                                                                                                                    |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run db:seed` (run twice)                               | Exit 0 on both runs (`Aarav Residency` seeded idempotently).                                                                                                                                                                                              |
-| `npm run format:check`                                      | Verified post-edit (see latest run below).                                                                                                                                                                                                                |
-| `npm run lint`                                              | Verified post-edit.                                                                                                                                                                                                                                       |
-| `npm run typecheck`                                         | Verified post-edit.                                                                                                                                                                                                                                       |
-| `npm test` (`vitest run tests/unit`)                        | 4 files, 9 unit tests passed (`cn`, `password`, `permissions`, `validations-auth`).                                                                                                                                                                       |
-| `npm run test:integration` (`vitest run tests/integration`) | 1 file, 4 integration tests passed against `hostelflow_dev` (owner/admin property scoping, maintenance/resident denial, cross-tenant + `sessionVersion` + membership revocation, DB partial unique index rejecting duplicate active bed allocation).      |
-| `npm run test:e2e` (`playwright test`)                      | 7 tests passed (`home.spec.ts` + `auth.spec.ts`: unauthenticated redirects, invalid credentials + input preservation, owner login/overview/signout, resident login/portal + `/overview` denial, maintenance scoped nav, mobile `375x812` overflow check). |
-| `npm run build`                                             | Verified post-edit.                                                                                                                                                                                                                                       |
+## Intermediate Failures Encountered & Fixed During QA
 
-## Phase 3 verification (6 December 2026)
+1. Earlier integration runs failed `tests/integration/finance.test.ts` (`Within grace` test mutated seeded 2026 invoices on `prop_koramangala`, and 90s default timeout tripped once under concurrent Neon queries). Fixed by isolating late-fee integration tests onto a dedicated temporary property with cleanup and increasing slow remote-DB test timeouts to `150_000`ms.
+2. Earlier Playwright runs under `next dev` (Turbopack) crashed mid-run on Windows (`memory allocation of 1048576 bytes failed`), and an exploratory `next start` E2E run failed demo quick-fill buttons because production mode disables demo shortcuts as intended. Updated `playwright.config.ts` to run `npx next dev --webpack --port 3001` so non-production E2E testing succeeds reliably (16/16).
 
-| Command                                                     | Result                                                                                                                                                                                                                                                                      |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run format:check`                                      | Exit 0 (`prettier --check .`).                                                                                                                                                                                                                                              |
-| `npm run lint`                                              | Exit 0 (`eslint .`).                                                                                                                                                                                                                                                        |
-| `npm run typecheck`                                         | Exit 0 (`tsc --noEmit`).                                                                                                                                                                                                                                                    |
-| `npm test` (`vitest run tests/unit`)                        | Exit 0 (5 files, 11 unit tests passed).                                                                                                                                                                                                                                     |
-| `npm run test:integration` (`vitest run tests/integration`) | Exit 0 (2 files, 7 integration tests passed against `hostelflow_dev`, covering cross-property denial, archive protection, invite token lifecycle, and revocation `sessionVersion` invalidation).                                                                            |
-| `npm run test:e2e` (`playwright test`)                      | Combined run: 8/9 passed (`home.spec.ts` 1/1, `auth.spec.ts` 5/5, `properties-staff.spec.ts` 1/2 — #2 hit strict mode on `getByLabel("Password")` due to `<Activity mode="hidden">`). Fixed locator with `{ exact: true }`; rerun of `properties-staff.spec.ts` passed 2/2. |
-| `npm run build`                                             | Exit 0 (`next build` compiled and built all 14 routes).                                                                                                                                                                                                                     |
+## Remaining Environmental Notes
 
-## Phase 4 static checks (6 December 2026)
-
-Unit (`tests/unit/rooms-availability.test.ts`), integration (`tests/integration/rooms.test.ts`), and E2E (`tests/e2e/rooms.spec.ts`) tests were authored; full test suite execution and production build verification are deferred to Phase 8 QA per optimized workflow.
-
-- `npm run format:check`: Exit 0
-- `npm run lint`: Exit 0
-- `npm run typecheck`: Exit 0
-
-## Phase 5 static checks (6 December 2026)
-
-Unit (`tests/unit/validations-residents.test.ts`), integration (`tests/integration/allocations.test.ts`), and E2E (`tests/e2e/residents-allocations.spec.ts`) tests were authored; full test suite execution and production build verification are deferred to Phase 8 QA per optimized workflow.
-
-- `npm run format:check`, `npm run lint`, and `npm run typecheck` run post-edit (Exit 0).
-
-## Phase 6 static checks (6 December 2026)
-
-Unit (`tests/unit/money.test.ts`), integration (`tests/integration/finance.test.ts`), and E2E (`tests/e2e/finance.spec.ts`) tests were authored; full test suite execution and production build verification are deferred to Phase 8 QA per optimized workflow.
-
-- `npm run format:check`, `npm run lint`, and `npm run typecheck` run post-edit (Exit 0).
-
-## Phase 7 static checks (6 December 2026)
-
-Unit (`tests/unit/validations-operations.test.ts`), integration (`tests/integration/operations-portal.test.ts`), and E2E (`tests/e2e/operations-portal.spec.ts`) tests were authored; full test suite execution and production build verification are deferred to Phase 8 QA per optimized workflow.
-
-- `npm run format:check`, `npm run lint`, and `npm run typecheck` run post-edit (Exit 0).
-
-## Phase 8 Final QA verification (6 December 2026)
-
-Full-suite verification across all Phases 1–8:
-
-- `npm test` (Vitest unit suite): 10 files passed, 25/25 tests passed (Exit 0).
-- `npm run test:integration` (Vitest DB/RBAC integration suite, sequential single-fork against Neon `hostelflow_dev`): 7 files passed, 20/20 tests passed (Exit 0).
-- `npm run format:check`, `npm run lint`, `npm run typecheck`, and `npm run build` (`next build`, 33 routes compiled): Exit 0.
-- `npm run test:e2e` (Playwright Chromium full suite): 16/16 tests passed (Exit 0).
+- GitHub Actions workflow (`.github/workflows/ci.yml`) is added and formatted; live GitHub Actions execution happens once pushed to GitHub.
+- `hostelflow_dev` and Vercel production deployment remain pending explicit user approval for database migration (`prisma migrate deploy`), git push, and Vercel deploy.

@@ -2,16 +2,16 @@
 
 Production-quality multi-tenant Hostel & PG Management SaaS built with Next.js App Router, TypeScript strict mode, Tailwind CSS, shadcn/ui, Prisma ORM, Neon PostgreSQL, Auth.js v5, `decimal.js`, Recharts, Vitest, and Playwright.
 
-The product specification is [hostel-management-prd.md](hostel-management-prd.md) (Phase 1 commercial MVP: FR-01 through FR-17, excluding deferred FR-05 CSV import as documented in [docs/PRD-SUMMARY.md](docs/PRD-SUMMARY.md)).
+The product specification is [hostel-management-prd.md](hostel-management-prd.md) (Phase 1 commercial MVP: FR-01 through FR-17, including FR-04 private document storage and FR-05 bulk CSV import as documented in [docs/PRD-SUMMARY.md](docs/PRD-SUMMARY.md)).
 
 ## Architecture & Core Modules
 
-- **Auth, Multi-Tenancy & RBAC**: Auth.js v5 (`Credentials` + JWT validated against `User.sessionVersion` and `Membership.status` in PostgreSQL on every request), 4 staff roles (`OWNER`, `ADMINISTRATOR`, `ACCOUNTANT`, `MAINTENANCE`) + Resident portal role, and property-level authorization (`PropertyAssignment`).
-- **Properties, Rooms & Inventory**: Organization setup, plan bed quotas, property billing/notice rules, staff invitations (`/invite/[token]`), Building -> Floor -> RoomType -> Room -> Bed hierarchy, and sellable vacancy derived from `BedAllocation` (`ACTIVE`/`RESERVED`) with independent `MAINTENANCE` bed locks.
-- **Residents & Bed Allocations**: Resumable onboarding, emergency contact, masked last-4 ID metadata, portal login linking, transactional `SELECT ... FOR UPDATE` + partial unique indexes preventing double/overlapping allocations, rules-acknowledged check-in, and atomic bed transfers.
-- **Billing, Payments, Ledger & Checkout**: `decimal.js` arithmetic (`NUMERIC(14,2)` INR), idempotent monthly cycle billing with mid-month proration, explicit payment confirmation lifecycle (`PENDING` / `CONFIRMED` / `FAILED` / `REVERSED`), `idempotencyKey` protection, append-only resident financial ledger, segregated `SecurityDeposit` liability, checkout notice/deductions/capped refunds, and operating expenses.
+- **Auth, Multi-Tenancy & RBAC**: Auth.js v5 (`Credentials` + encrypted JWT session validated against `User.sessionVersion`, `User.lockedUntil`, and `Membership.status` in PostgreSQL on every request), DB-backed login rate limiting & progressive lockout, production email verification, 4 staff roles (`OWNER`, `ADMINISTRATOR`, `ACCOUNTANT`, `MAINTENANCE`) + Resident portal role, and property-level authorization (`PropertyAssignment`).
+- **Properties, Rooms & Inventory**: Organization setup, plan bed quotas, property billing/notice/late-fee rules, staff invitations (`/invite/[token]`), Building -> Floor -> RoomType -> Room -> Bed hierarchy, and sellable vacancy derived from `BedAllocation` (`ACTIVE`/`RESERVED`) with independent `MAINTENANCE` bed locks.
+- **Residents, Private Documents & Bulk Import**: Resumable onboarding, emergency contact, private binary ID uploads stored in PostgreSQL (`ResidentDocumentBlob`) with magic-byte validation and server-side access checks (`/api/documents/[id]`), FR-05 bulk resident CSV import (`/imports`) with template download, dry-run preview, duplicate & idempotency protection, dated opening balances, transactional `SELECT ... FOR UPDATE` + partial unique indexes, rules-acknowledged check-in, and atomic bed transfers.
+- **Billing, Payments, Ledger & Checkout**: `decimal.js` arithmetic (`NUMERIC(14,2)` INR), transaction-safe `InvoiceSequence` numbering, idempotent monthly cycle billing with mid-month proration and persisted `dueDate`, configurable non-compounding late fees (`FIXED` / `PERCENTAGE`, grace period, cap, duplicate guard), downloadable PDF invoices (`/api/invoices/[id]/pdf`), explicit payment confirmation lifecycle, `idempotencyKey` protection, append-only resident financial ledger, segregated `SecurityDeposit` liability, maker-checker checkout governance (distinct requester/deduction creator vs approver), atomic dues netting against deposits, and operating expenses.
 - **Maintenance, Notifications & Resident Portal**: Work-order lifecycle with `TicketEvent` timelines, property announcements, `(userId, dedupeKey)`-deduplicated rent reminders, and a strictly isolated Resident Portal (`/portal`, `/portal/payments`, `/portal/complaints`, `/portal/notices`, `/portal/documents`).
-- **Operations Dashboard & CSV Exports**: Recharts bed occupancy and monthly cashflow visualizations (`/overview`), operational reporting (`/reports`), and formula-safe CSV downloads (`/api/exports/[type]`).
+- **Operations Dashboard & Multi-Format Exports**: Recharts bed occupancy and monthly cashflow visualizations (`/overview`), operational reporting (`/reports`), and formula-safe CSV, Excel (`.xlsx`), and PDF downloads (`/api/exports/[type]?format=csv|xlsx|pdf`).
 
 ## Requirements
 
@@ -31,7 +31,9 @@ Set the environment variables in `.env` (never commit `.env`):
 - `DATABASE_URL` — Neon pooled PostgreSQL connection string
 - `DIRECT_URL` — Neon direct PostgreSQL connection string for Prisma migrations
 - `AUTH_SECRET` — Random 32+ byte secret (`openssl rand -base64 32`)
-- `NEXTAUTH_URL` — App base URL (`http://localhost:3000` locally)
+- `AUTH_URL` — App base URL for Auth.js v5 (`http://localhost:3000` locally)
+- `ENABLE_DEMO_LOGIN` — `"true"` for local/assessment demo shortcuts; keep `"false"` in production
+- `REQUIRE_EMAIL_VERIFICATION` — `"true"` (default in production) to enforce verified emails on signup/login
 
 If branching or isolating a database in Neon, ensure `DATABASE_URL` and `DIRECT_URL` point to your target branch/database before migrating:
 
@@ -45,7 +47,7 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## Demo Accounts (`npm run db:seed`)
 
-All seeded accounts share password `HostelFlow#2026` (assessment demo data):
+All seeded accounts use the password configured in `SEED_DEMO_PASSWORD` when running `npm run db:seed` (do not expose or enable demo quick-fill login in production — keep `ENABLE_DEMO_LOGIN="false"` in production environments):
 
 | Role          | Email                           | Scope                                                               |
 | ------------- | ------------------------------- | ------------------------------------------------------------------- |
@@ -71,14 +73,20 @@ All seeded accounts share password `HostelFlow#2026` (assessment demo data):
 | `npm run db:generate`      | Generate Prisma Client                 |
 | `npm run db:seed`          | Seed demo organization and accounts    |
 
+## Product Disclosures (MVP Scope & External Services)
+
+- **Plan Tier & Bed Quotas (FR-17)**: Organization plan labels (`FREE`, `STARTER`, `PROFESSIONAL`) and `bedQuota` capacity enforcement are enforced on the server inside PostgreSQL. Automated SaaS subscription checkout, paid upgrades, renewals, and external billing webhooks are **not** implemented in this release.
+- **In-App Notifications Only (FR-13)**: Property announcements and rent reminder alerts are stored and displayed in-app only (`/announcements`, `/portal/notices`, and resident `Notification` inbox). External SMS and WhatsApp messaging channels are **not** integrated. Verification emails use configured outbound mail settings (`SMTP_WEBHOOK_URL` / `RESEND_API_KEY`) when provided, or structured server logs in local development.
+- **Payment Recording**: Rent receipts and security deposits are recorded and reconciled internally with idempotency keys and maker-checker settlement controls; there is no live payment gateway checkout.
+
 ## Vercel + Neon Deployment Checklist
 
 1. Provision a Neon PostgreSQL database and copy both the pooled (`DATABASE_URL`) and direct (`DIRECT_URL`) connection strings.
-2. Run `npx prisma migrate deploy` and optionally `npm run db:seed` against the production database.
+2. Run `npx prisma migrate deploy` (and optionally `npm run db:seed` only on staging/demo environments with a strong `SEED_DEMO_PASSWORD`).
 3. Import the GitHub repository into Vercel:
    - Framework Preset: **Next.js**
    - Build Command: `npx prisma generate && npm run build`
-   - Environment Variables: `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`, `NEXTAUTH_URL` (your `https://<project>.vercel.app` URL).
+   - Environment Variables: `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`, `AUTH_URL` (your `https://<project>.vercel.app` URL), `REQUIRE_EMAIL_VERIFICATION="true"`, and `ENABLE_DEMO_LOGIN="false"`.
 4. Deploy and verify `GET /api/health` returns `200 OK` and role-based login redirects cleanly to `/overview` and `/portal`.
 
 ## Documentation

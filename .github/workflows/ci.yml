@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-and-tests:
+    name: Format, Lint, Typecheck, Unit, Integration & Build
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_ci_password
+          POSTGRES_DB: hostelflow_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d hostelflow_ci"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres_ci_password@localhost:5432/hostelflow_ci?schema=public
+      DIRECT_URL: postgresql://postgres:postgres_ci_password@localhost:5432/hostelflow_ci?schema=public
+      AUTH_SECRET: ci-only-32-byte-auth-secret-hostelflow-2026
+      AUTH_URL: http://127.0.0.1:3000
+      SEED_DEMO_PASSWORD: HfCi!2026#SeedPassword
+      ENABLE_DEMO_LOGIN: "false"
+      REQUIRE_EMAIL_VERIFICATION: "true"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client and validate schema
+        run: |
+          npm run db:generate
+          npm run db:validate
+
+      - name: Apply migrations to isolated CI PostgreSQL
+        run: npx prisma migrate deploy
+
+      - name: Seed CI PostgreSQL database
+        run: npm run db:seed
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run Vitest unit suite
+        run: npm run test
+
+      - name: Run Vitest integration suite against isolated CI Postgres
+        run: npm run test:integration
+
+      - name: Verify production Next.js build
+        run: npm run build

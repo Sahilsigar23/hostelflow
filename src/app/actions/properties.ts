@@ -38,9 +38,7 @@ function readPropertyForm(formData: FormData) {
     noticePeriodDays: Number(formData.get("noticePeriodDays") ?? 30),
     defaultDeposit: String(formData.get("defaultDeposit") ?? "0"),
     lateFeeType: String(formData.get("lateFeeType") ?? "NONE") as
-      | "NONE"
-      | "FIXED"
-      | "PERCENTAGE",
+      "NONE" | "FIXED" | "PERCENTAGE",
     lateFeeGraceDays: Number(formData.get("lateFeeGraceDays") ?? 5),
     lateFeeValue: String(formData.get("lateFeeValue") ?? "0"),
     lateFeeCap: String(formData.get("lateFeeCap") ?? "0"),
