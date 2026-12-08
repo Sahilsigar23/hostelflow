@@ -188,6 +188,68 @@ export async function getScopedInvoiceDetail(
   };
 }
 
+export function parseInvoiceSequenceNumber(invoiceNumber: string): number {
+  const match = /^INV-\d{4}-\d{2}-(\d+)(?:-|$)/.exec(invoiceNumber.trim());
+  if (!match) return 0;
+  const parsed = Number.parseInt(match[1], 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+async function reserveInvoiceSequenceRange(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  periodKey: string,
+  count: number,
+): Promise<number> {
+  if (count <= 0) {
+    return 0;
+  }
+
+  const existingInvoices = await tx.invoice.findMany({
+    where: {
+      organizationId,
+      number: { startsWith: `INV-${periodKey}-` },
+    },
+    select: { number: true },
+  });
+
+  let maxExisting = 0;
+  for (const inv of existingInvoices) {
+    const seq = parseInvoiceSequenceNumber(inv.number);
+    if (seq > maxExisting) {
+      maxExisting = seq;
+    }
+  }
+
+  const id = `invseq_${crypto.randomUUID()}`;
+  const rows = await tx.$queryRaw<Array<{ lastSeq: number }>>`
+    INSERT INTO "InvoiceSequence" ("id", "organizationId", "periodKey", "lastSeq", "updatedAt")
+    VALUES (${id}, ${organizationId}, ${periodKey}, ${maxExisting + count}, NOW())
+    ON CONFLICT ("organizationId", "periodKey") DO UPDATE
+    SET
+      "lastSeq" = GREATEST("InvoiceSequence"."lastSeq", ${maxExisting}) + ${count},
+      "updatedAt" = NOW()
+    RETURNING "lastSeq"
+  `;
+
+  const lastSeq = rows[0]?.lastSeq ?? maxExisting + count;
+  return lastSeq - count + 1;
+}
+
+function isResidentCycleDuplicateError(
+  err: Prisma.PrismaClientKnownRequestError,
+): boolean {
+  if (err.code !== "P2002") return false;
+  const target = err.meta?.target;
+  if (Array.isArray(target)) {
+    return target.includes("residentId") && target.includes("periodStart");
+  }
+  if (typeof target === "string") {
+    return target.includes("residentId") && target.includes("periodStart");
+  }
+  return false;
+}
+
 /**
  * Generates recurring monthly rent invoices for all allocations overlapping [periodStart, periodEnd].
  * Idempotent per (residentId, periodStart): re-running creates zero duplicates.
@@ -256,14 +318,16 @@ export async function generateMonthlyInvoices(
     });
     const existingSet = new Set(existingInvoices.map((i) => i.residentId));
 
-    let orgInvoiceSeq = await tx.invoice.count({
-      where: {
-        organizationId: ctx.organization.id,
-        periodStart,
-      },
-    });
+    const pendingToBill: Array<{
+      residentId: string;
+      lineInputs: Array<{
+        kind: InvoiceLineKind;
+        description: string;
+        amount: string;
+      }>;
+      totalStr: string;
+    }> = [];
 
-    let createdCount = 0;
     let skippedCount = 0;
 
     for (const [residentId, resAllocs] of byResident.entries()) {
@@ -310,25 +374,42 @@ export async function generateMonthlyInvoices(
         continue;
       }
 
-      orgInvoiceSeq += 1;
-      const number = `INV-${monthLabel}-${String(orgInvoiceSeq).padStart(4, "0")}-${property.id.slice(-3).toUpperCase()}`;
-      const totalStr = formatMoneyString(totalDecimal);
+      pendingToBill.push({
+        residentId,
+        lineInputs,
+        totalStr: formatMoneyString(totalDecimal),
+      });
+    }
+
+    let nextSeq = await reserveInvoiceSequenceRange(
+      tx,
+      ctx.organization.id,
+      monthLabel,
+      pendingToBill.length,
+    );
+
+    let createdCount = 0;
+
+    for (const item of pendingToBill) {
+      const seqNum = nextSeq;
+      nextSeq += 1;
+      const number = `INV-${monthLabel}-${String(seqNum).padStart(4, "0")}-${property.id.slice(-3).toUpperCase()}`;
 
       try {
         const invoice = await tx.invoice.create({
           data: {
             organizationId: ctx.organization.id,
             propertyId: property.id,
-            residentId,
+            residentId: item.residentId,
             number,
             periodStart,
             periodEnd,
             status: InvoiceStatus.ISSUED,
-            subtotal: totalStr,
-            total: totalStr,
+            subtotal: item.totalStr,
+            total: item.totalStr,
             issuedAt: new Date(),
             lines: {
-              create: lineInputs,
+              create: item.lineInputs,
             },
           },
         });
@@ -336,9 +417,9 @@ export async function generateMonthlyInvoices(
         await tx.ledgerEntry.create({
           data: {
             organizationId: ctx.organization.id,
-            residentId,
+            residentId: item.residentId,
             type: LedgerEntryType.CHARGE,
-            amount: totalStr,
+            amount: item.totalStr,
             memo: `Invoice ${invoice.number} (${monthLabel})`,
             invoiceId: invoice.id,
           },
@@ -348,7 +429,7 @@ export async function generateMonthlyInvoices(
       } catch (err) {
         if (
           err instanceof Prisma.PrismaClientKnownRequestError &&
-          err.code === "P2002"
+          isResidentCycleDuplicateError(err)
         ) {
           skippedCount += 1;
           continue;

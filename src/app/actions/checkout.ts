@@ -6,6 +6,7 @@ import type { ActionFeedback } from "@/app/actions/organizations";
 import { requireStaffContext } from "@/lib/permissions";
 import {
   addDepositDeduction,
+  approveCheckoutSettlement,
   initiateCheckoutNotice,
   settleCheckoutAndRefund,
 } from "@/modules/checkout/service";
@@ -27,7 +28,7 @@ export async function initiateCheckoutNoticeAction(
   formData: FormData,
 ): Promise<ActionFeedback> {
   try {
-    const ctx = await requireStaffContext({ capability: "checkout:write" });
+    const ctx = await requireStaffContext({ capability: "checkout:request" });
     const residentId = String(formData.get("residentId") ?? "");
 
     await initiateCheckoutNotice(ctx, {
@@ -51,7 +52,7 @@ export async function addDepositDeductionAction(
   formData: FormData,
 ): Promise<ActionFeedback> {
   try {
-    const ctx = await requireStaffContext({ capability: "checkout:write" });
+    const ctx = await requireStaffContext({ capability: "checkout:request" });
 
     await addDepositDeduction(ctx, {
       checkoutId: String(formData.get("checkoutId") ?? ""),
@@ -69,11 +70,27 @@ export async function addDepositDeductionAction(
   }
 }
 
+export async function approveCheckoutSettlementAction(
+  checkoutId: string,
+): Promise<ActionFeedback> {
+  try {
+    const ctx = await requireStaffContext({ capability: "checkout:approve" });
+    await approveCheckoutSettlement(ctx, checkoutId);
+    revalidatePath("/checkout");
+    return {
+      status: "success",
+      message: "Checkout settlement approved. Ready for refund and exit.",
+    };
+  } catch (err) {
+    return parseError(err, "Could not approve checkout settlement.");
+  }
+}
+
 export async function settleCheckoutAndRefundAction(
   formData: FormData,
 ): Promise<ActionFeedback> {
   try {
-    const ctx = await requireStaffContext({ capability: "checkout:write" });
+    const ctx = await requireStaffContext({ capability: "checkout:approve" });
     const confirmPhysicalExit = formData.get("confirmPhysicalExit") === "on";
 
     const result = await settleCheckoutAndRefund(ctx, {
@@ -84,6 +101,7 @@ export async function settleCheckoutAndRefundAction(
     });
 
     revalidatePath("/checkout");
+    revalidatePath("/billing");
     revalidatePath("/payments");
     revalidatePath("/rooms");
     revalidatePath("/residents");
@@ -93,7 +111,7 @@ export async function settleCheckoutAndRefundAction(
       status: "success",
       message: result.idempotentReplay
         ? "Checkout settlement already recorded for this idempotency key."
-        : "Checkout settled, refund recorded, and bed released.",
+        : "Checkout settled, unpaid dues netted, refund recorded, and bed released.",
     };
   } catch (err) {
     return parseError(err, "Could not settle checkout and refund.");

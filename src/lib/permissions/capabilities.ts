@@ -13,6 +13,8 @@ export type StaffCapability =
   | "billing:write"
   | "payments:write"
   | "checkout:write"
+  | "checkout:request"
+  | "checkout:approve"
   | "expenses:read"
   | "expenses:write"
   | "maintenance:read"
@@ -34,6 +36,8 @@ const ROLE_CAPABILITIES: Record<StaffRole, ReadonlySet<StaffCapability>> = {
     "billing:write",
     "payments:write",
     "checkout:write",
+    "checkout:request",
+    "checkout:approve",
     "expenses:read",
     "expenses:write",
     "maintenance:read",
@@ -51,6 +55,7 @@ const ROLE_CAPABILITIES: Record<StaffRole, ReadonlySet<StaffCapability>> = {
     "allocations:write",
     "billing:read",
     "checkout:write",
+    "checkout:request",
     "maintenance:read",
     "maintenance:write",
     "announcements:write",
@@ -63,6 +68,8 @@ const ROLE_CAPABILITIES: Record<StaffRole, ReadonlySet<StaffCapability>> = {
     "billing:write",
     "payments:write",
     "checkout:write",
+    "checkout:request",
+    "checkout:approve",
     "expenses:read",
     "expenses:write",
     "reports:read",

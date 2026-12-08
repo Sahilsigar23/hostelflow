@@ -153,6 +153,10 @@ model User {
   notifications           Notification[]
   auditLogs               AuditLog[]
   emailVerificationTokens EmailVerificationToken[]
+  checkoutsRequested      Checkout[]               @relation("CheckoutRequester")
+  checkoutsApproved       Checkout[]               @relation("CheckoutApprover")
+  checkoutsSettled        Checkout[]               @relation("CheckoutSettler")
+  deductionsCreated       DepositDeduction[]       @relation("DeductionCreator")
   createdAt               DateTime                 @default(now())
   updatedAt               DateTime                 @updatedAt
 }
@@ -232,9 +236,10 @@ model Organization {
   expenses     Expense[]
   tickets      Ticket[]
   announcements Announcement[]
-  auditLogs    AuditLog[]
-  invitations  Invitation[]
-  createdAt    DateTime          @default(now())
+  auditLogs        AuditLog[]
+  invitations      Invitation[]
+  invoiceSequences InvoiceSequence[]
+  createdAt        DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
 }
 
@@ -489,6 +494,17 @@ model Invoice {
   @@index([propertyId, status])
 }
 
+model InvoiceSequence {
+  id             String       @id @default(cuid())
+  organizationId String
+  periodKey      String
+  lastSeq        Int          @default(0)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, periodKey])
+}
+
 model InvoiceLine {
   id          String          @id @default(cuid())
   invoiceId   String
@@ -556,25 +572,35 @@ model SecurityDeposit {
 }
 
 model Checkout {
-  id            String             @id @default(cuid())
-  residentId    String
-  noticeDate    DateTime           @db.Date
-  departureDate DateTime           @db.Date
-  status        CheckoutStatus
-  resident      Resident           @relation(fields: [residentId], references: [id], onDelete: Cascade)
-  deductions    DepositDeduction[]
-  refunds       Refund[]
-  createdAt     DateTime           @default(now())
+  id               String             @id @default(cuid())
+  residentId       String
+  noticeDate       DateTime           @db.Date
+  departureDate    DateTime           @db.Date
+  status           CheckoutStatus
+  requestedById    String?
+  approvedById     String?
+  approvedAt       DateTime?
+  settledById      String?
+  unpaidDuesNetted Decimal            @default(0) @db.Decimal(14, 2)
+  resident         Resident           @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  requestedBy      User?              @relation("CheckoutRequester", fields: [requestedById], references: [id], onDelete: SetNull)
+  approvedBy       User?              @relation("CheckoutApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  settledBy        User?              @relation("CheckoutSettler", fields: [settledById], references: [id], onDelete: SetNull)
+  deductions       DepositDeduction[]
+  refunds          Refund[]
+  createdAt        DateTime           @default(now())
 
   @@index([residentId])
 }
 
 model DepositDeduction {
-  id         String   @id @default(cuid())
-  checkoutId String
-  amount     Decimal  @db.Decimal(14, 2)
-  reason     String
-  checkout   Checkout @relation(fields: [checkoutId], references: [id], onDelete: Cascade)
+  id          String   @id @default(cuid())
+  checkoutId  String
+  createdById String?
+  amount      Decimal  @db.Decimal(14, 2)
+  reason      String
+  checkout    Checkout @relation(fields: [checkoutId], references: [id], onDelete: Cascade)
+  createdBy   User?    @relation("DeductionCreator", fields: [createdById], references: [id], onDelete: SetNull)
 }
 
 model Refund {

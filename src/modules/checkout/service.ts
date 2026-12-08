@@ -2,14 +2,17 @@ import {
   AllocationStatus,
   BedStatus,
   CheckoutStatus,
+  InvoiceStatus,
   LedgerEntryType,
+  PaymentMethod,
+  PaymentStatus,
   Prisma,
   RefundStatus,
   ResidentStatus,
 } from "@prisma/client";
 import Decimal from "decimal.js";
 import { db } from "@/lib/db";
-import { formatMoneyString, toDecimal } from "@/lib/money";
+import { formatMoneyString, minMoney, toDecimal } from "@/lib/money";
 import {
   ForbiddenError,
   NotFoundError,
@@ -29,6 +32,140 @@ import { ConflictError } from "@/modules/auth/service";
 
 function addUtcDays(date: Date, days: number): Date {
   return new Date(date.getTime() + days * 86_400_000);
+}
+
+interface OpenInvoiceDue {
+  id: string;
+  number: string;
+  total: Decimal;
+  alreadyPaid: Decimal;
+  due: Decimal;
+}
+
+/**
+ * Authoritative outstanding-dues calculation for a resident.
+ * Combines unpaid balances on ISSUED/PARTIALLY_PAID invoices with any non-invoiced
+ * ledger charges/adjustments (invoiceId = null), subtracting unallocated confirmed payments.
+ * Never double-counts invoice-backed ledger CHARGE rows against invoice totals.
+ */
+async function computeAuthoritativeResidentDues(
+  tx: Prisma.TransactionClient | typeof db,
+  organizationId: string,
+  residentId: string,
+): Promise<{
+  openInvoices: OpenInvoiceDue[];
+  openInvoicesTotal: Decimal;
+  uninvoicedNetDebt: Decimal;
+  totalOutstandingDues: Decimal;
+}> {
+  const [invoices, nonInvoiceLedger, confirmedPayments, allocatedPayments] =
+    await Promise.all([
+      tx.invoice.findMany({
+        where: {
+          organizationId,
+          residentId,
+          status: { in: [InvoiceStatus.ISSUED, InvoiceStatus.PARTIALLY_PAID] },
+        },
+        include: {
+          allocations: {
+            where: { payment: { status: PaymentStatus.CONFIRMED } },
+            select: { amount: true },
+          },
+        },
+        orderBy: { periodStart: "asc" },
+      }),
+      tx.ledgerEntry.findMany({
+        where: {
+          organizationId,
+          residentId,
+          invoiceId: null,
+          type: { in: [LedgerEntryType.CHARGE, LedgerEntryType.ADJUSTMENT] },
+        },
+        select: { amount: true },
+      }),
+      tx.payment.findMany({
+        where: {
+          organizationId,
+          residentId,
+          status: PaymentStatus.CONFIRMED,
+        },
+        select: { amount: true },
+      }),
+      tx.paymentAllocation.findMany({
+        where: {
+          payment: {
+            organizationId,
+            residentId,
+            status: PaymentStatus.CONFIRMED,
+          },
+        },
+        select: { amount: true },
+      }),
+    ]);
+
+  const openInvoices: OpenInvoiceDue[] = [];
+  let openInvoicesTotal = new Decimal(0);
+
+  for (const inv of invoices) {
+    const invTotal = toDecimal(inv.total);
+    const alreadyPaid = inv.allocations.reduce(
+      (sum, a) => sum.plus(toDecimal(a.amount)),
+      new Decimal(0),
+    );
+    const due = invTotal.minus(alreadyPaid);
+    if (due.gt(0)) {
+      openInvoices.push({
+        id: inv.id,
+        number: inv.number,
+        total: invTotal,
+        alreadyPaid,
+        due,
+      });
+      openInvoicesTotal = openInvoicesTotal.plus(due);
+    }
+  }
+
+  const confirmedTotal = confirmedPayments.reduce(
+    (sum, p) => sum.plus(toDecimal(p.amount)),
+    new Decimal(0),
+  );
+  const allocatedTotal = allocatedPayments.reduce(
+    (sum, a) => sum.plus(toDecimal(a.amount)),
+    new Decimal(0),
+  );
+  const unallocatedCredit = confirmedTotal.minus(allocatedTotal);
+  const effectiveUnallocatedCredit = unallocatedCredit.gt(0)
+    ? unallocatedCredit
+    : new Decimal(0);
+
+  const nonInvoiceSum = nonInvoiceLedger.reduce(
+    (sum, e) => sum.plus(toDecimal(e.amount)),
+    new Decimal(0),
+  );
+  const rawUninvoicedDebt = nonInvoiceSum.minus(effectiveUnallocatedCredit);
+  const uninvoicedNetDebt = rawUninvoicedDebt.gt(0)
+    ? rawUninvoicedDebt
+    : new Decimal(0);
+
+  return {
+    openInvoices,
+    openInvoicesTotal,
+    uninvoicedNetDebt,
+    totalOutstandingDues: openInvoicesTotal.plus(uninvoicedNetDebt),
+  };
+}
+
+export function calculateNetRefundableDeposit(params: {
+  depositTotal: Decimal.Value;
+  deductionsTotal: Decimal.Value;
+  priorRefundsTotal: Decimal.Value;
+  unpaidDuesTotal: Decimal.Value;
+}): Decimal {
+  const net = toDecimal(params.depositTotal)
+    .minus(toDecimal(params.deductionsTotal))
+    .minus(toDecimal(params.priorRefundsTotal))
+    .minus(toDecimal(params.unpaidDuesTotal));
+  return net.gt(0) ? net : new Decimal(0);
 }
 
 export async function listScopedCheckouts(ctx: StaffContext) {
@@ -51,7 +188,13 @@ export async function listScopedCheckouts(ctx: StaffContext) {
             deposit: true,
           },
         },
-        deductions: true,
+        requestedBy: { select: { id: true, name: true, email: true } },
+        approvedBy: { select: { id: true, name: true, email: true } },
+        deductions: {
+          include: {
+            createdBy: { select: { id: true, name: true, email: true } },
+          },
+        },
         refunds: true,
       },
       orderBy: { createdAt: "desc" },
@@ -70,16 +213,10 @@ export async function listScopedCheckouts(ctx: StaffContext) {
     }),
   ]);
 
-  return {
-    eligibleResidents: activeResidents.map((r) => ({
-      id: r.id,
-      name: `${r.firstName} ${r.lastName}`,
-      propertyName: r.property.name,
-      noticePeriodDays: r.property.noticePeriodDays,
-      depositAmount: r.deposit ? r.deposit.amount.toString() : "0.00",
-      status: r.status,
-    })),
-    checkouts: checkouts.map((c) => {
+  const canApproveRole = hasStaffCapability(ctx.role, "checkout:approve");
+
+  const mappedCheckouts = await Promise.all(
+    checkouts.map(async (c) => {
       const depositTotal = c.resident.deposit
         ? toDecimal(c.resident.deposit.amount)
         : new Decimal(0);
@@ -90,9 +227,31 @@ export async function listScopedCheckouts(ctx: StaffContext) {
       const refundsTotal = c.refunds
         .filter((r) => r.status === RefundStatus.CONFIRMED)
         .reduce((sum, r) => sum.plus(toDecimal(r.amount)), new Decimal(0));
-      const refundableBalance = depositTotal
-        .minus(deductionsTotal)
-        .minus(refundsTotal);
+
+      const dues =
+        c.status === CheckoutStatus.CLOSED ||
+        c.status === CheckoutStatus.REFUNDED
+          ? { totalOutstandingDues: new Decimal(0) }
+          : await computeAuthoritativeResidentDues(
+              db,
+              ctx.organization.id,
+              c.residentId,
+            );
+
+      const refundableBalance = calculateNetRefundableDeposit({
+        depositTotal,
+        deductionsTotal,
+        priorRefundsTotal: refundsTotal,
+        unpaidDuesTotal: dues.totalOutstandingDues,
+      });
+
+      const forbiddenApprovers = new Set<string>();
+      if (c.requestedById) forbiddenApprovers.add(c.requestedById);
+      for (const d of c.deductions) {
+        if (d.createdById) forbiddenApprovers.add(d.createdById);
+      }
+
+      const isCreatorBlocked = forbiddenApprovers.has(ctx.user.id);
 
       return {
         id: c.id,
@@ -103,16 +262,21 @@ export async function listScopedCheckouts(ctx: StaffContext) {
         noticeDate: c.noticeDate.toISOString().slice(0, 10),
         departureDate: c.departureDate.toISOString().slice(0, 10),
         status: c.status,
+        requestedByName: c.requestedBy?.name ?? c.requestedBy?.email ?? null,
+        approvedByName: c.approvedBy?.name ?? c.approvedBy?.email ?? null,
+        canCurrentUserApprove: canApproveRole && !isCreatorBlocked,
+        isCreatorBlocked,
         depositTotal: formatMoneyString(depositTotal),
         deductionsTotal: formatMoneyString(deductionsTotal),
+        unpaidDuesTotal: formatMoneyString(dues.totalOutstandingDues),
+        unpaidDuesNetted: c.unpaidDuesNetted.toString(),
         refundsTotal: formatMoneyString(refundsTotal),
-        refundableBalance: formatMoneyString(
-          refundableBalance.lt(0) ? 0 : refundableBalance,
-        ),
+        refundableBalance: formatMoneyString(refundableBalance),
         deductions: c.deductions.map((d) => ({
           id: d.id,
           amount: d.amount.toString(),
           reason: d.reason,
+          createdByName: d.createdBy?.name ?? d.createdBy?.email ?? null,
         })),
         refunds: c.refunds.map((r) => ({
           id: r.id,
@@ -122,6 +286,18 @@ export async function listScopedCheckouts(ctx: StaffContext) {
         })),
       };
     }),
+  );
+
+  return {
+    eligibleResidents: activeResidents.map((r) => ({
+      id: r.id,
+      name: `${r.firstName} ${r.lastName}`,
+      propertyName: r.property.name,
+      noticePeriodDays: r.property.noticePeriodDays,
+      depositAmount: r.deposit ? r.deposit.amount.toString() : "0.00",
+      status: r.status,
+    })),
+    checkouts: mappedCheckouts,
   };
 }
 
@@ -129,8 +305,8 @@ export async function initiateCheckoutNotice(
   ctx: StaffContext,
   input: InitiateCheckoutInput,
 ) {
-  if (!hasStaffCapability(ctx.role, "checkout:write")) {
-    throw new ForbiddenError("Checkout write permission required");
+  if (!hasStaffCapability(ctx.role, "checkout:request")) {
+    throw new ForbiddenError("Checkout request permission required");
   }
 
   const parsed = initiateCheckoutSchema.parse(input);
@@ -181,6 +357,7 @@ export async function initiateCheckoutNotice(
         noticeDate,
         departureDate,
         status: CheckoutStatus.NOTICE,
+        requestedById: ctx.user.id,
       },
     });
 
@@ -206,13 +383,17 @@ export async function addDepositDeduction(
   ctx: StaffContext,
   input: AddDeductionInput,
 ) {
-  if (!hasStaffCapability(ctx.role, "checkout:write")) {
-    throw new ForbiddenError("Checkout write permission required");
+  if (!hasStaffCapability(ctx.role, "checkout:request")) {
+    throw new ForbiddenError("Checkout inspection permission required");
   }
 
   const parsed = addDeductionSchema.parse(input);
 
   return db.$transaction(async (tx) => {
+    await tx.$queryRaw`
+      SELECT id FROM "Checkout" WHERE id = ${parsed.checkoutId} FOR UPDATE
+    `;
+
     const checkout = await tx.checkout.findUnique({
       where: { id: parsed.checkoutId },
       include: {
@@ -237,8 +418,13 @@ export async function addDepositDeduction(
     if (!ctx.allowedPropertyIds.includes(checkout.resident.propertyId)) {
       throw new ForbiddenError("Checkout is outside your authorized scope");
     }
-    if (checkout.status === CheckoutStatus.CLOSED) {
-      throw new ConflictError("Cannot add deductions to a closed checkout.");
+    if (
+      checkout.status !== CheckoutStatus.NOTICE &&
+      checkout.status !== CheckoutStatus.INSPECTION
+    ) {
+      throw new ConflictError(
+        `Deductions can only be added in NOTICE or INSPECTION state (current: ${checkout.status}).`,
+      );
     }
 
     const depositTotal = checkout.resident.deposit
@@ -252,17 +438,30 @@ export async function addDepositDeduction(
       (sum, r) => sum.plus(toDecimal(r.amount)),
       new Decimal(0),
     );
+    const dues = await computeAuthoritativeResidentDues(
+      tx,
+      ctx.organization.id,
+      checkout.residentId,
+    );
     const addAmt = toDecimal(parsed.amount);
 
-    if (currentDeductions.plus(currentRefunds).plus(addAmt).gt(depositTotal)) {
+    const remainingBeforeAdd = calculateNetRefundableDeposit({
+      depositTotal,
+      deductionsTotal: currentDeductions,
+      priorRefundsTotal: currentRefunds,
+      unpaidDuesTotal: dues.totalOutstandingDues,
+    });
+
+    if (addAmt.gt(remainingBeforeAdd)) {
       throw new ConflictError(
-        `Deduction exceeds remaining security deposit (held: ₹${formatMoneyString(depositTotal)}).`,
+        `Deduction ₹${formatMoneyString(addAmt)} exceeds remaining deposit after unpaid dues (available: ₹${formatMoneyString(remainingBeforeAdd)}).`,
       );
     }
 
     const deduction = await tx.depositDeduction.create({
       data: {
         checkoutId: checkout.id,
+        createdById: ctx.user.id,
         amount: formatMoneyString(addAmt),
         reason: parsed.reason,
       },
@@ -299,15 +498,107 @@ export async function addDepositDeduction(
 }
 
 /**
- * Approves checkout settlement, issues an idempotent refund strictly capped at the
- * remaining refundable deposit balance inside a locked transaction, and optionally completes
- * physical exit (closing open BedAllocation and releasing the Bed).
+ * Approves a checkout for settlement and refund.
+ * Enforces maker-checker separation: the approver must differ from the requester
+ * and from every staff member who recorded manual settlement deductions.
+ */
+export async function approveCheckoutSettlement(
+  ctx: StaffContext,
+  checkoutId: string,
+) {
+  if (!hasStaffCapability(ctx.role, "checkout:approve")) {
+    throw new ForbiddenError("Checkout approval permission required");
+  }
+
+  return db.$transaction(async (tx) => {
+    await tx.$queryRaw`
+      SELECT id FROM "Checkout" WHERE id = ${checkoutId} FOR UPDATE
+    `;
+
+    const checkout = await tx.checkout.findUnique({
+      where: { id: checkoutId },
+      include: {
+        resident: {
+          select: {
+            id: true,
+            organizationId: true,
+            propertyId: true,
+            firstName: true,
+            lastName: true,
+          },
+        },
+        deductions: {
+          select: { id: true, createdById: true },
+        },
+      },
+    });
+
+    if (!checkout || checkout.resident.organizationId !== ctx.organization.id) {
+      throw new NotFoundError("Checkout record not found");
+    }
+    if (!ctx.allowedPropertyIds.includes(checkout.resident.propertyId)) {
+      throw new ForbiddenError("Checkout is outside your authorized scope");
+    }
+    if (
+      checkout.status !== CheckoutStatus.NOTICE &&
+      checkout.status !== CheckoutStatus.INSPECTION
+    ) {
+      throw new ConflictError(
+        `Only NOTICE or INSPECTION checkouts can be approved (current: ${checkout.status}).`,
+      );
+    }
+
+    const forbiddenApprovers = new Set<string>();
+    if (checkout.requestedById) {
+      forbiddenApprovers.add(checkout.requestedById);
+    }
+    for (const d of checkout.deductions) {
+      if (d.createdById) {
+        forbiddenApprovers.add(d.createdById);
+      }
+    }
+
+    if (forbiddenApprovers.has(ctx.user.id)) {
+      throw new ForbiddenError(
+        "Checkout approver must differ from the requester and every user who created settlement deductions.",
+      );
+    }
+
+    const updated = await tx.checkout.update({
+      where: { id: checkout.id },
+      data: {
+        status: CheckoutStatus.APPROVED,
+        approvedById: ctx.user.id,
+        approvedAt: new Date(),
+      },
+    });
+
+    await writeAuditLog(tx, {
+      organizationId: ctx.organization.id,
+      actorId: ctx.user.id,
+      action: "CHECKOUT_APPROVED",
+      entityType: "Checkout",
+      entityId: checkout.id,
+      summary: `Approved checkout settlement for ${checkout.resident.firstName} ${checkout.resident.lastName}.`,
+    });
+
+    return updated;
+  });
+}
+
+/**
+ * Settles an APPROVED checkout atomically:
+ * 1. Enforces state & maker-checker separation.
+ * 2. Computes authoritative unpaid dues and nets them against the security deposit
+ *    via DepositDeduction, Payment/PaymentAllocation, Invoice status updates, and LedgerEntry.
+ * 3. Issues an idempotent refund capped at remaining net refundable balance.
+ * 4. Optionally releases BedAllocation/Bed and marks Resident CHECKED_OUT.
  */
 export async function settleCheckoutAndRefund(
   ctx: StaffContext,
   input: SettleCheckoutInput,
 ) {
-  if (!hasStaffCapability(ctx.role, "checkout:write")) {
+  if (!hasStaffCapability(ctx.role, "checkout:approve")) {
     throw new ForbiddenError("Checkout settlement permission required");
   }
 
@@ -315,8 +606,23 @@ export async function settleCheckoutAndRefund(
 
   const existingRefund = await db.refund.findUnique({
     where: { idempotencyKey: parsed.idempotencyKey },
+    include: {
+      checkout: {
+        include: {
+          resident: { select: { organizationId: true, propertyId: true } },
+        },
+      },
+    },
   });
   if (existingRefund) {
+    if (
+      existingRefund.checkout.resident.organizationId !== ctx.organization.id ||
+      !ctx.allowedPropertyIds.includes(
+        existingRefund.checkout.resident.propertyId,
+      )
+    ) {
+      throw new ForbiddenError("Checkout is outside your authorized scope");
+    }
     return { refund: existingRefund, idempotentReplay: true };
   }
 
@@ -347,6 +653,42 @@ export async function settleCheckoutAndRefund(
         throw new ForbiddenError("Checkout is outside your authorized scope");
       }
 
+      const requestedRefund = toDecimal(parsed.refundAmount);
+
+      if (
+        checkout.status !== CheckoutStatus.APPROVED &&
+        !(
+          checkout.status === CheckoutStatus.REFUNDED &&
+          requestedRefund.eq(0) &&
+          parsed.confirmPhysicalExit
+        )
+      ) {
+        throw new ConflictError(
+          `Checkout must be APPROVED before settlement and refund (current status: ${checkout.status}).`,
+        );
+      }
+
+      const forbiddenApprovers = new Set<string>();
+      if (checkout.requestedById)
+        forbiddenApprovers.add(checkout.requestedById);
+      for (const d of checkout.deductions) {
+        if (d.createdById) forbiddenApprovers.add(d.createdById);
+      }
+
+      if (forbiddenApprovers.has(ctx.user.id)) {
+        throw new ForbiddenError(
+          "Settlement cannot be executed by the checkout requester or deduction creator.",
+        );
+      }
+      if (
+        checkout.approvedById &&
+        forbiddenApprovers.has(checkout.approvedById)
+      ) {
+        throw new ForbiddenError(
+          "Checkout approval violates maker-checker separation.",
+        );
+      }
+
       const depositTotal = checkout.resident.deposit
         ? toDecimal(checkout.resident.deposit.amount)
         : new Decimal(0);
@@ -358,14 +700,132 @@ export async function settleCheckoutAndRefund(
         (sum, r) => sum.plus(toDecimal(r.amount)),
         new Decimal(0),
       );
-      const refundableBalance = depositTotal
-        .minus(deductionsTotal)
-        .minus(priorRefundsTotal);
 
-      const requestedRefund = toDecimal(parsed.refundAmount);
+      let newlyNettedDues = new Decimal(0);
+
+      if (checkout.status === CheckoutStatus.APPROVED) {
+        const dues = await computeAuthoritativeResidentDues(
+          tx,
+          ctx.organization.id,
+          checkout.residentId,
+        );
+
+        const availableDeposit = depositTotal
+          .minus(deductionsTotal)
+          .minus(priorRefundsTotal);
+        const positiveAvailable = availableDeposit.gt(0)
+          ? availableDeposit
+          : new Decimal(0);
+
+        newlyNettedDues = minMoney(
+          dues.totalOutstandingDues,
+          positiveAvailable,
+        );
+
+        if (newlyNettedDues.gt(0)) {
+          const nettedStr = formatMoneyString(newlyNettedDues);
+
+          await tx.depositDeduction.create({
+            data: {
+              checkoutId: checkout.id,
+              createdById: null,
+              amount: nettedStr,
+              reason: "Unpaid resident dues netted at checkout",
+            },
+          });
+
+          await tx.ledgerEntry.create({
+            data: {
+              organizationId: ctx.organization.id,
+              residentId: checkout.residentId,
+              type: LedgerEntryType.DEPOSIT_DEDUCTION,
+              amount: formatMoneyString(newlyNettedDues.negated()),
+              memo: `Security deposit netted against unpaid dues (checkout ${checkout.id})`,
+            },
+          });
+
+          const invoiceOffset = minMoney(
+            newlyNettedDues,
+            dues.openInvoicesTotal,
+          );
+          if (invoiceOffset.gt(0)) {
+            const invoiceOffsetStr = formatMoneyString(invoiceOffset);
+            const netPayment = await tx.payment.create({
+              data: {
+                organizationId: ctx.organization.id,
+                residentId: checkout.residentId,
+                amount: invoiceOffsetStr,
+                status: PaymentStatus.CONFIRMED,
+                method: PaymentMethod.BANK,
+                idempotencyKey: `checkout-net-${checkout.id}`,
+                receivedAt: new Date(),
+                note: `Netted from security deposit at checkout (${checkout.id})`,
+              },
+            });
+
+            let remainingToAllocate = invoiceOffset;
+            for (const inv of dues.openInvoices) {
+              if (remainingToAllocate.lte(0)) break;
+              const allocAmt = minMoney(remainingToAllocate, inv.due);
+              if (allocAmt.lte(0)) continue;
+
+              await tx.paymentAllocation.create({
+                data: {
+                  paymentId: netPayment.id,
+                  invoiceId: inv.id,
+                  amount: formatMoneyString(allocAmt),
+                },
+              });
+
+              const nextPaid = inv.alreadyPaid.plus(allocAmt);
+              const nextInvStatus = nextPaid.gte(inv.total)
+                ? InvoiceStatus.PAID
+                : InvoiceStatus.PARTIALLY_PAID;
+              await tx.invoice.update({
+                where: { id: inv.id },
+                data: { status: nextInvStatus },
+              });
+
+              remainingToAllocate = remainingToAllocate.minus(allocAmt);
+            }
+
+            await tx.ledgerEntry.create({
+              data: {
+                organizationId: ctx.organization.id,
+                residentId: checkout.residentId,
+                type: LedgerEntryType.PAYMENT,
+                amount: formatMoneyString(invoiceOffset.negated()),
+                memo: `Deposit offset applied to unpaid invoices (checkout ${checkout.id})`,
+                paymentId: netPayment.id,
+              },
+            });
+          }
+
+          const uninvoicedOffset = newlyNettedDues.minus(invoiceOffset);
+          if (uninvoicedOffset.gt(0)) {
+            await tx.ledgerEntry.create({
+              data: {
+                organizationId: ctx.organization.id,
+                residentId: checkout.residentId,
+                type: LedgerEntryType.PAYMENT,
+                amount: formatMoneyString(uninvoicedOffset.negated()),
+                memo: `Deposit offset applied to uninvoiced balance (checkout ${checkout.id})`,
+              },
+            });
+          }
+        }
+      }
+
+      const refundableBalance = calculateNetRefundableDeposit({
+        depositTotal,
+        deductionsTotal: deductionsTotal.plus(newlyNettedDues),
+        priorRefundsTotal,
+        unpaidDuesTotal: 0,
+      });
+
       if (requestedRefund.gt(refundableBalance)) {
         throw new ConflictError(
-          `Refund ₹${formatMoneyString(requestedRefund)} exceeds refundable balance ₹${formatMoneyString(refundableBalance.lt(0) ? 0 : refundableBalance)}.`,
+          `Refund ₹${formatMoneyString(requestedRefund)} exceeds net refundable balance ₹${formatMoneyString(refundableBalance)}.`,
         );
       }
 
@@ -427,13 +887,21 @@ export async function settleCheckoutAndRefund(
 
       const nextStatus = parsed.confirmPhysicalExit
         ? CheckoutStatus.CLOSED
-        : requestedRefund.gt(0)
+        : requestedRefund.gt(0) || priorRefundsTotal.gt(0)
           ? CheckoutStatus.REFUNDED
           : CheckoutStatus.APPROVED;
 
+      const totalNetted = toDecimal(checkout.unpaidDuesNetted).plus(
+        newlyNettedDues,
+      );
+
       await tx.checkout.update({
         where: { id: checkout.id },
-        data: { status: nextStatus },
+        data: {
+          status: nextStatus,
+          settledById: ctx.user.id,
+          unpaidDuesNetted: formatMoneyString(totalNetted),
+        },
       });
 
       await writeAuditLog(tx, {
@@ -442,7 +910,7 @@ export async function settleCheckoutAndRefund(
         action: "CHECKOUT_SETTLED",
         entityType: "Checkout",
         entityId: checkout.id,
-        summary: `Settled checkout for ${checkout.resident.firstName} ${checkout.resident.lastName} (refund ₹${formatMoneyString(requestedRefund)}, status ${nextStatus}).`,
+        summary: `Settled checkout for ${checkout.resident.firstName} ${checkout.resident.lastName} (dues netted ₹${formatMoneyString(newlyNettedDues)}, refund ₹${formatMoneyString(requestedRefund)}, status ${nextStatus}).`,
       });
 
       return { refund: createdRefund, idempotentReplay: false };

@@ -16,6 +16,7 @@ import { allocateOrReserveBed } from "@/modules/allocations/service";
 import { generateMonthlyInvoices } from "@/modules/billing/service";
 import {
   addDepositDeduction,
+  approveCheckoutSettlement,
   initiateCheckoutNotice,
   settleCheckoutAndRefund,
 } from "@/modules/checkout/service";
@@ -35,15 +36,24 @@ const createdExpenseIds: string[] = [];
 afterAll(async () => {
   // Clean any cycle invoices generated for April 2028 on Koramangala seeded residents
   const apr2028Start = new Date(Date.UTC(2028, 3, 1));
+  const jun2028Start = new Date(Date.UTC(2028, 5, 1));
   const testCycleInvoices = await db.invoice.findMany({
     where: {
-      propertyId: "prop_koramangala",
-      periodStart: apr2028Start,
+      OR: [
+        { propertyId: "prop_koramangala", periodStart: apr2028Start },
+        { periodStart: jun2028Start },
+      ],
     },
     select: { id: true },
   });
+  await db.invoiceSequence.deleteMany({
+    where: { periodKey: { in: ["2028-04", "2028-06"] } },
+  });
   const testCycleIds = testCycleInvoices.map((i) => i.id);
   if (testCycleIds.length > 0) {
+    await db.paymentAllocation.deleteMany({
+      where: { invoiceId: { in: testCycleIds } },
+    });
     await db.ledgerEntry.deleteMany({
       where: { invoiceId: { in: testCycleIds } },
     });
@@ -275,22 +285,45 @@ describe("Phase 6 integration tests: billing, payments, deposits, checkout, and 
     expect(ledger.summary.depositHeld).toBe("10000.00");
     expect(ledger.summary.refundableDepositBalance).toBe("10000.00");
 
-    // Checkout notice + deduction + excessive refund rejection + valid settlement
+    // Checkout notice + deduction + state/maker-checker guards + valid settlement
+    const adminCtx = await getCtx("admin@aaravresidency.in");
     const checkout = await initiateCheckoutNotice(accountantCtx, {
       residentId: resident.id,
       noticeDate: "2028-04-20",
     });
     expect(checkout.status).toBe(CheckoutStatus.NOTICE);
 
-    await addDepositDeduction(accountantCtx, {
+    await addDepositDeduction(adminCtx, {
       checkoutId: checkout.id,
       amount: "1500.00",
       reason: "Painting and lock replacement",
     });
 
+    // Cannot settle directly before APPROVED state
+    await expect(
+      settleCheckoutAndRefund(ownerCtx, {
+        checkoutId: checkout.id,
+        refundAmount: "8500.00",
+        idempotencyKey: `unapproved-refund-${checkout.id}`,
+        confirmPhysicalExit: true,
+      }),
+    ).rejects.toThrow();
+
+    // Requester (accountantCtx) and deduction creator (adminCtx) cannot approve
+    await expect(
+      approveCheckoutSettlement(accountantCtx, checkout.id),
+    ).rejects.toThrow(ForbiddenError);
+    await expect(
+      approveCheckoutSettlement(adminCtx, checkout.id),
+    ).rejects.toThrow(ForbiddenError);
+
+    // Different authorized user (ownerCtx) approves
+    const approved = await approveCheckoutSettlement(ownerCtx, checkout.id);
+    expect(approved.status).toBe(CheckoutStatus.APPROVED);
+
     // Refundable balance is 8500.00 -> 9000.00 must reject
     await expect(
-      settleCheckoutAndRefund(accountantCtx, {
+      settleCheckoutAndRefund(ownerCtx, {
         checkoutId: checkout.id,
         refundAmount: "9000.00",
         idempotencyKey: `bad-refund-${checkout.id}`,
@@ -299,13 +332,32 @@ describe("Phase 6 integration tests: billing, payments, deposits, checkout, and 
     ).rejects.toThrow();
 
     // Valid settlement releases bed allocation and marks resident CHECKED_OUT
-    const settled = await settleCheckoutAndRefund(accountantCtx, {
+    const refundKey = `good-refund-${checkout.id}`;
+    const settled = await settleCheckoutAndRefund(ownerCtx, {
       checkoutId: checkout.id,
       refundAmount: "8500.00",
-      idempotencyKey: `good-refund-${checkout.id}`,
+      idempotencyKey: refundKey,
       confirmPhysicalExit: true,
     });
     expect(settled.idempotentReplay).toBe(false);
+
+    // Idempotent replay succeeds with same refund, while settling CLOSED again with new key fails
+    const replaySettled = await settleCheckoutAndRefund(ownerCtx, {
+      checkoutId: checkout.id,
+      refundAmount: "8500.00",
+      idempotencyKey: refundKey,
+      confirmPhysicalExit: true,
+    });
+    expect(replaySettled.idempotentReplay).toBe(true);
+
+    await expect(
+      settleCheckoutAndRefund(ownerCtx, {
+        checkoutId: checkout.id,
+        refundAmount: "0.00",
+        idempotencyKey: `double-settle-${checkout.id}`,
+        confirmPhysicalExit: true,
+      }),
+    ).rejects.toThrow();
 
     const activeAllocsAfter = await db.bedAllocation.count({
       where: {
@@ -325,5 +377,161 @@ describe("Phase 6 integration tests: billing, payments, deposits, checkout, and 
       note: "Integration test utility bill",
     });
     createdExpenseIds.push(expense.id);
+  });
+
+  test("Checkout nets unpaid invoice dues against deposit atomically and prevents sequence collisions under concurrent billing", async () => {
+    const ownerCtx = await getCtx("owner@aaravresidency.in");
+    const adminCtx = await getCtx("admin@aaravresidency.in");
+    const accountantCtx = await getCtx("accountant@aaravresidency.in");
+
+    const kRoom = await db.room.findFirstOrThrow({
+      where: { propertyId: "prop_koramangala" },
+      select: { id: true },
+    });
+    const iRoom = await db.room.findFirstOrThrow({
+      where: { propertyId: "prop_indiranagar" },
+      select: { id: true },
+    });
+
+    const [kBed, iBed] = await Promise.all([
+      db.bed.create({
+        data: {
+          propertyId: "prop_koramangala",
+          roomId: kRoom.id,
+          code: `SEQK-${Date.now().toString().slice(-4)}`,
+          monthlyRent: "10000.00",
+          status: BedStatus.VACANT,
+        },
+      }),
+      db.bed.create({
+        data: {
+          propertyId: "prop_indiranagar",
+          roomId: iRoom.id,
+          code: `SEQI-${Date.now().toString().slice(-4)}`,
+          monthlyRent: "12000.00",
+          status: BedStatus.VACANT,
+        },
+      }),
+    ]);
+    createdBedIds.push(kBed.id, iBed.id);
+
+    const [resK, resI] = await Promise.all([
+      createResidentWithOnboarding(ownerCtx, {
+        propertyId: "prop_koramangala",
+        firstName: "Concurrent",
+        lastName: "Kora",
+        email: `seq-k-${Date.now()}@example.in`,
+        phone: "+91-9800000001",
+        agreementStatus: "SIGNED",
+        emergencyName: "Parent K",
+        emergencyPhone: "+91-9800000002",
+        emergencyRelationship: "Parent",
+      }),
+      createResidentWithOnboarding(ownerCtx, {
+        propertyId: "prop_indiranagar",
+        firstName: "Concurrent",
+        lastName: "Indi",
+        email: `seq-i-${Date.now()}@example.in`,
+        phone: "+91-9800000003",
+        agreementStatus: "SIGNED",
+        emergencyName: "Parent I",
+        emergencyPhone: "+91-9800000004",
+        emergencyRelationship: "Parent",
+      }),
+    ]);
+    createdResidentIds.push(resK.id, resI.id);
+
+    await allocateOrReserveBed(ownerCtx, {
+      residentId: resK.id,
+      bedId: kBed.id,
+      startDate: "2028-06-01",
+      monthlyRent: "10000.00",
+      immediateCheckIn: true,
+      rulesAcknowledged: true,
+    });
+    await allocateOrReserveBed(ownerCtx, {
+      residentId: resI.id,
+      bedId: iBed.id,
+      startDate: "2028-06-01",
+      monthlyRent: "12000.00",
+      immediateCheckIn: true,
+      rulesAcknowledged: true,
+    });
+
+    // Run concurrent monthly billing for both properties in the same org and month
+    const [cycleK, cycleI] = await Promise.all([
+      generateMonthlyInvoices(ownerCtx, {
+        propertyId: "prop_koramangala",
+        year: 2028,
+        month: 6,
+      }),
+      generateMonthlyInvoices(accountantCtx, {
+        propertyId: "prop_indiranagar",
+        year: 2028,
+        month: 6,
+      }),
+    ]);
+    expect(cycleK.createdCount).toBeGreaterThanOrEqual(1);
+    expect(cycleI.createdCount).toBeGreaterThanOrEqual(1);
+
+    const invK = await db.invoice.findFirstOrThrow({
+      where: {
+        residentId: resK.id,
+        periodStart: new Date(Date.UTC(2028, 5, 1)),
+      },
+    });
+    const invI = await db.invoice.findFirstOrThrow({
+      where: {
+        residentId: resI.id,
+        periodStart: new Date(Date.UTC(2028, 5, 1)),
+      },
+    });
+    expect(invK.number).not.toBe(invI.number);
+
+    // Deposit 15,000 against unpaid invoice of 10,000 + manual deduction 1,500 => net refundable = 3,500
+    await recordSecurityDeposit(accountantCtx, {
+      residentId: resK.id,
+      amount: "15000.00",
+      receivedOn: "2028-06-01",
+    });
+
+    const checkout = await initiateCheckoutNotice(adminCtx, {
+      residentId: resK.id,
+      noticeDate: "2028-06-15",
+    });
+    await addDepositDeduction(adminCtx, {
+      checkoutId: checkout.id,
+      amount: "1500.00",
+      reason: "Key replacement",
+    });
+    await approveCheckoutSettlement(accountantCtx, checkout.id);
+
+    // Requesting 4000 (ignores 10000 unpaid dues) must fail
+    await expect(
+      settleCheckoutAndRefund(accountantCtx, {
+        checkoutId: checkout.id,
+        refundAmount: "4000.00",
+        idempotencyKey: `over-net-${checkout.id}`,
+        confirmPhysicalExit: true,
+      }),
+    ).rejects.toThrow();
+
+    // Settling 3500 nets the 10000 invoice atomically
+    const settled = await settleCheckoutAndRefund(accountantCtx, {
+      checkoutId: checkout.id,
+      refundAmount: "3500.00",
+      idempotencyKey: `exact-net-${checkout.id}`,
+      confirmPhysicalExit: true,
+    });
+    expect(settled.refund?.amount.toString()).toBe("3500");
+
+    const updatedInvK = await db.invoice.findUniqueOrThrow({
+      where: { id: invK.id },
+    });
+    expect(updatedInvK.status).toBe(InvoiceStatus.PAID);
+
+    const ledgerAfter = await getResidentLedgerForStaff(accountantCtx, resK.id);
+    expect(ledgerAfter.summary.rentBalanceDue).toBe("0.00");
+    expect(ledgerAfter.summary.refundableDepositBalance).toBe("0.00");
   });
 });

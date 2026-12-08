@@ -1,12 +1,19 @@
 "use client";
 
 import { CheckoutStatus, ResidentStatus } from "@prisma/client";
-import { DoorOpen, MinusCircle, PlusCircle, ShieldCheck } from "lucide-react";
+import {
+  CheckCircle2,
+  DoorOpen,
+  MinusCircle,
+  PlusCircle,
+  ShieldCheck,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import {
   addDepositDeductionAction,
+  approveCheckoutSettlementAction,
   initiateCheckoutNoticeAction,
   settleCheckoutAndRefundAction,
 } from "@/app/actions/checkout";
@@ -44,11 +51,22 @@ export interface CheckoutRowItem {
   noticeDate: string;
   departureDate: string;
   status: CheckoutStatus;
+  requestedByName: string | null;
+  approvedByName: string | null;
+  canCurrentUserApprove: boolean;
+  isCreatorBlocked: boolean;
   depositTotal: string;
   deductionsTotal: string;
+  unpaidDuesTotal: string;
+  unpaidDuesNetted: string;
   refundsTotal: string;
   refundableBalance: string;
-  deductions: Array<{ id: string; amount: string; reason: string }>;
+  deductions: Array<{
+    id: string;
+    amount: string;
+    reason: string;
+    createdByName: string | null;
+  }>;
   refunds: Array<{
     id: string;
     amount: string;
@@ -69,7 +87,8 @@ const STATUS_BADGE: Record<
 };
 
 interface CheckoutViewProps {
-  canWrite: boolean;
+  canRequest: boolean;
+  canApprove: boolean;
   eligibleResidents: CheckoutResidentOption[];
   checkouts: CheckoutRowItem[];
 }
@@ -79,7 +98,8 @@ function makeRefundKey(checkoutId: string) {
 }
 
 export function CheckoutView({
-  canWrite,
+  canRequest,
+  canApprove,
   eligibleResidents,
   checkouts,
 }: CheckoutViewProps) {
@@ -102,7 +122,11 @@ export function CheckoutView({
     let settledCount = 0;
     let totalRefundable = 0;
     for (const c of checkouts) {
-      if (c.status === CheckoutStatus.NOTICE) {
+      if (
+        c.status === CheckoutStatus.NOTICE ||
+        c.status === CheckoutStatus.INSPECTION ||
+        c.status === CheckoutStatus.APPROVED
+      ) {
         noticeCount += 1;
         totalRefundable += Number(c.refundableBalance);
       } else if (
@@ -148,6 +172,17 @@ export function CheckoutView({
     });
   }
 
+  function handleApprove(checkoutId: string) {
+    setFeedback({});
+    startTransition(async () => {
+      const res = await approveCheckoutSettlementAction(checkoutId);
+      setFeedback(res);
+      if (res.status === "success") {
+        router.refresh();
+      }
+    });
+  }
+
   function handleSettle(formData: FormData) {
     setFeedback({});
     startTransition(async () => {
@@ -168,12 +203,12 @@ export function CheckoutView({
             Checkout &amp; Security Deposits
           </h1>
           <p className="text-sm text-muted-foreground">
-            Manage move-out notices, itemized deposit deductions, capped
+            Maker-checker move-out workflow with unpaid dues netting, capped
             refunds, and atomic bed release on exit.
           </p>
         </div>
 
-        {canWrite && eligibleResidents.length > 0 ? (
+        {canRequest && eligibleResidents.length > 0 ? (
           <Button onClick={() => setNoticeOpen(true)} size="sm">
             <PlusCircle className="mr-2 h-4 w-4" />
             Initiate Checkout Notice
@@ -186,7 +221,7 @@ export function CheckoutView({
       <div className="grid gap-4 sm:grid-cols-3">
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Pending Move-Out Notices</CardDescription>
+            <CardDescription>Open Checkout Queue</CardDescription>
             <CardTitle className="text-2xl">{summary.noticeCount}</CardTitle>
           </CardHeader>
         </Card>
@@ -198,7 +233,7 @@ export function CheckoutView({
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Open Refundable Liability</CardDescription>
+            <CardDescription>Net Refundable Liability</CardDescription>
             <CardTitle className="text-2xl">
               {formatINR(summary.totalRefundable)}
             </CardTitle>
@@ -212,8 +247,9 @@ export function CheckoutView({
             Checkout &amp; Deposit Queue
           </CardTitle>
           <CardDescription>
-            Refunds are server-enforced never to exceed Deposit Held minus
-            Deductions and prior Refunds.
+            Settlement requires approval by a different authorized staff member
+            than the requester or deduction creators. Unpaid resident dues are
+            automatically netted against the security deposit.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -223,42 +259,57 @@ export function CheckoutView({
             </div>
           ) : (
             <div className="space-y-4">
-              {checkouts.map((c) => (
-                <div className="rounded-lg border p-4" key={c.id}>
-                  <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div>
+              {checkouts.map((c) => {
+                const isInspectable =
+                  c.status === CheckoutStatus.NOTICE ||
+                  c.status === CheckoutStatus.INSPECTION;
+                const isApproved = c.status === CheckoutStatus.APPROVED;
+                const isRefundedPendingExit =
+                  c.status === CheckoutStatus.REFUNDED;
+
+                return (
+                  <div className="rounded-lg border p-4" key={c.id}>
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link
+                            className="font-semibold hover:underline"
+                            href={`/residents/${c.residentId}`}
+                          >
+                            {c.residentName}
+                          </Link>
+                          <Badge variant={STATUS_BADGE[c.status]}>
+                            {c.status}
+                          </Badge>
+                          <Badge variant="outline">
+                            Resident: {c.residentStatus}
+                          </Badge>
+                        </div>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {c.propertyName} &middot; Notice {c.noticeDate}{" "}
+                          &middot; Expected departure {c.departureDate}
+                        </p>
+                        <p className="mt-1 text-[11px] text-muted-foreground">
+                          {c.requestedByName
+                            ? `Requested by ${c.requestedByName}`
+                            : "Requester not recorded"}
+                          {c.approvedByName
+                            ? ` · Approved by ${c.approvedByName}`
+                            : ""}
+                        </p>
+                      </div>
+
                       <div className="flex flex-wrap items-center gap-2">
                         <Link
-                          className="font-semibold hover:underline"
-                          href={`/residents/${c.residentId}`}
+                          className={buttonVariants({
+                            size: "sm",
+                            variant: "outline",
+                          })}
+                          href={`/payments/ledger/${c.residentId}`}
                         >
-                          {c.residentName}
+                          View Ledger
                         </Link>
-                        <Badge variant={STATUS_BADGE[c.status]}>
-                          {c.status}
-                        </Badge>
-                        <Badge variant="outline">
-                          Resident: {c.residentStatus}
-                        </Badge>
-                      </div>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {c.propertyName} &middot; Notice {c.noticeDate} &middot;
-                        Expected departure {c.departureDate}
-                      </p>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Link
-                        className={buttonVariants({
-                          size: "sm",
-                          variant: "outline",
-                        })}
-                        href={`/payments/ledger/${c.residentId}`}
-                      >
-                        View Ledger
-                      </Link>
-                      {canWrite && c.status === CheckoutStatus.NOTICE ? (
-                        <>
+                        {canRequest && isInspectable ? (
                           <Button
                             onClick={() => setDeductionTarget(c)}
                             size="sm"
@@ -267,70 +318,113 @@ export function CheckoutView({
                             <MinusCircle className="mr-1.5 h-3.5 w-3.5" />
                             Add Deduction
                           </Button>
-                          <Button onClick={() => openSettleModal(c)} size="sm">
-                            <DoorOpen className="mr-1.5 h-3.5 w-3.5" />
-                            Settle &amp; Refund
+                        ) : null}
+                        {canApprove && isInspectable ? (
+                          <Button
+                            disabled={isPending || !c.canCurrentUserApprove}
+                            onClick={() => handleApprove(c.id)}
+                            size="sm"
+                            title={
+                              c.isCreatorBlocked
+                                ? "A different staff member must approve"
+                                : undefined
+                            }
+                          >
+                            <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
+                            {c.isCreatorBlocked
+                              ? "Peer Approval Required"
+                              : "Approve Settlement"}
                           </Button>
-                        </>
-                      ) : null}
+                        ) : null}
+                        {canApprove && (isApproved || isRefundedPendingExit) ? (
+                          <Button
+                            disabled={isPending || !c.canCurrentUserApprove}
+                            onClick={() => openSettleModal(c)}
+                            size="sm"
+                          >
+                            <DoorOpen className="mr-1.5 h-3.5 w-3.5" />
+                            {isRefundedPendingExit
+                              ? "Confirm Physical Exit"
+                              : "Settle & Refund"}
+                          </Button>
+                        ) : null}
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="mt-4 grid gap-3 rounded-md bg-muted/40 p-3 text-sm sm:grid-cols-4">
-                    <div>
-                      <p className="text-xs text-muted-foreground">
-                        Deposit Held
-                      </p>
-                      <p className="font-medium tabular-nums">
-                        {formatINR(c.depositTotal)}
-                      </p>
+                    <div className="mt-4 grid gap-3 rounded-md bg-muted/40 p-3 text-sm sm:grid-cols-5">
+                      <div>
+                        <p className="text-xs text-muted-foreground">
+                          Deposit Held
+                        </p>
+                        <p className="font-medium tabular-nums">
+                          {formatINR(c.depositTotal)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">
+                          Deductions
+                        </p>
+                        <p className="font-medium tabular-nums">
+                          {formatINR(c.deductionsTotal)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">
+                          Unpaid Dues
+                        </p>
+                        <p className="font-medium tabular-nums">
+                          {formatINR(
+                            c.status === CheckoutStatus.CLOSED ||
+                              c.status === CheckoutStatus.REFUNDED
+                              ? c.unpaidDuesNetted
+                              : c.unpaidDuesTotal,
+                          )}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">
+                          Refunds Issued
+                        </p>
+                        <p className="font-medium tabular-nums">
+                          {formatINR(c.refundsTotal)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">
+                          Net Refundable Cap
+                        </p>
+                        <p className="font-semibold tabular-nums">
+                          {formatINR(c.refundableBalance)}
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">
-                        Deductions
-                      </p>
-                      <p className="font-medium tabular-nums">
-                        {formatINR(c.deductionsTotal)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">
-                        Refunds Issued
-                      </p>
-                      <p className="font-medium tabular-nums">
-                        {formatINR(c.refundsTotal)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">
-                        Refundable Cap
-                      </p>
-                      <p className="font-semibold tabular-nums">
-                        {formatINR(c.refundableBalance)}
-                      </p>
-                    </div>
-                  </div>
 
-                  {c.deductions.length > 0 ? (
-                    <div className="mt-3 space-y-1 text-xs">
-                      <p className="font-medium text-muted-foreground">
-                        Itemized Deductions:
-                      </p>
-                      {c.deductions.map((d) => (
-                        <div
-                          className="flex justify-between text-muted-foreground"
-                          key={d.id}
-                        >
-                          <span>{d.reason}</span>
-                          <span className="tabular-nums">
-                            &minus; {formatINR(d.amount)}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-              ))}
+                    {c.deductions.length > 0 ? (
+                      <div className="mt-3 space-y-1 text-xs">
+                        <p className="font-medium text-muted-foreground">
+                          Itemized Deductions:
+                        </p>
+                        {c.deductions.map((d) => (
+                          <div
+                            className="flex justify-between text-muted-foreground"
+                            key={d.id}
+                          >
+                            <span>
+                              {d.reason}
+                              {d.createdByName
+                                ? ` (by ${d.createdByName})`
+                                : ""}
+                            </span>
+                            <span className="tabular-nums">
+                              &minus; {formatINR(d.amount)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
             </div>
           )}
         </CardContent>
@@ -435,7 +529,7 @@ export function CheckoutView({
       <Dialog
         description={
           settleTarget
-            ? `Settle ${settleTarget.residentName}'s checkout. Maximum refundable balance is ${formatINR(settleTarget.refundableBalance)}.`
+            ? `Settle ${settleTarget.residentName}'s approved checkout. Net refundable balance after dues is ${formatINR(settleTarget.refundableBalance)}.`
             : undefined
         }
         onClose={() => setSettleTarget(null)}
@@ -449,19 +543,24 @@ export function CheckoutView({
               <div className="flex items-center gap-1.5 font-medium">
                 <ShieldCheck className="h-4 w-4" />
                 <span>
-                  Deposit Cap: {formatINR(settleTarget.refundableBalance)}
+                  Net Refundable Cap:{" "}
+                  {formatINR(settleTarget.refundableBalance)}
                 </span>
               </div>
               <p className="mt-1">
-                Refunds exceeding the refundable balance are rejected by the
-                server. Completing exit releases the resident&apos;s bed
-                allocation.
+                Unpaid dues ({formatINR(settleTarget.unpaidDuesTotal)}) are
+                netted against the security deposit atomically. Refunds
+                exceeding the net refundable balance are rejected by the server.
               </p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="settle-refund">Refund Amount (INR)</Label>
               <Input
-                defaultValue={settleTarget.refundableBalance}
+                defaultValue={
+                  settleTarget.status === CheckoutStatus.REFUNDED
+                    ? "0.00"
+                    : settleTarget.refundableBalance
+                }
                 id="settle-refund"
                 name="refundAmount"
                 required

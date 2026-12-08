@@ -52,7 +52,8 @@ async function CheckoutContent() {
 
   return (
     <CheckoutView
-      canWrite={hasStaffCapability(ctx.role, "checkout:write")}
+      canApprove={hasStaffCapability(ctx.role, "checkout:approve")}
+      canRequest={hasStaffCapability(ctx.role, "checkout:request")}
       checkouts={data.checkouts}
       eligibleResidents={data.eligibleResidents}
     />
