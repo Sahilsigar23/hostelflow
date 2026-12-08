@@ -1,6 +1,6 @@
 "use server";
 
-import { AuthError } from "next-auth";
+import { AuthError, CredentialsSignin } from "next-auth";
 import { redirect } from "next/navigation";
 import { signIn, signOut } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -9,10 +9,14 @@ import { loginSchema, signupSchema } from "@/lib/validations/auth";
 import {
   ConflictError,
   registerOwnerWithOrganization,
+  resendEmailVerification,
 } from "@/modules/auth/service";
 
 export interface AuthActionState {
   error?: string;
+  success?: string;
+  unverifiedEmail?: string;
+  previewUrl?: string;
   fieldErrors?: Record<string, string[]>;
 }
 
@@ -40,6 +44,28 @@ export async function loginAction(
       redirect: false,
     });
   } catch (err) {
+    if (err instanceof CredentialsSignin) {
+      if (err.code === "rate_limited") {
+        return {
+          error:
+            "Too many failed login attempts. Please wait a few minutes before trying again.",
+        };
+      }
+      if (err.code === "account_locked") {
+        return {
+          error:
+            "Account temporarily locked due to repeated failed attempts. Please wait and try again.",
+        };
+      }
+      if (err.code === "email_unverified") {
+        return {
+          error:
+            "Please verify your email address before signing in. You can request a new verification link.",
+          unverifiedEmail: parsed.data.email,
+        };
+      }
+      return { error: "Invalid email or password." };
+    }
     if (err instanceof AuthError) {
       return { error: "Invalid email or password." };
     }
@@ -104,13 +130,28 @@ export async function signupAction(
     };
   }
 
+  let created;
   try {
-    await registerOwnerWithOrganization(parsed.data);
+    created = await registerOwnerWithOrganization(parsed.data);
   } catch (err) {
     if (err instanceof ConflictError) {
       return { error: err.message };
     }
     throw err;
+  }
+
+  if (created.requiresEmailVerification) {
+    const query = new URLSearchParams({
+      pending: "1",
+      email: parsed.data.email,
+    });
+    if (
+      created.verificationPreviewUrl &&
+      process.env.NODE_ENV !== "production"
+    ) {
+      query.set("preview", created.verificationPreviewUrl);
+    }
+    redirect(`/verify-email?${query.toString()}`);
   }
 
   await signIn("credentials", {
@@ -120,6 +161,27 @@ export async function signupAction(
   });
 
   redirect("/overview");
+}
+
+export async function resendVerificationAction(
+  _prevState: AuthActionState,
+  formData: FormData,
+): Promise<AuthActionState> {
+  const email = String(formData.get("email") ?? "")
+    .trim()
+    .toLowerCase();
+  if (!email) {
+    return { error: "Enter the email address used to sign up." };
+  }
+
+  const res = await resendEmailVerification(email);
+  return {
+    success: res.sent
+      ? "If that account exists and is unverified, a new verification link has been issued."
+      : "If that account exists and is unverified, a new verification link has been issued.",
+    previewUrl:
+      process.env.NODE_ENV !== "production" ? res.previewUrl : undefined,
+  };
 }
 
 export async function logoutAction(): Promise<void> {

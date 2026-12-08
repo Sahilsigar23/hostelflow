@@ -22,7 +22,8 @@ import { hashPassword } from "../src/lib/auth/password";
 
 const prisma = new PrismaClient();
 
-export const DEMO_PASSWORD = "HostelFlow#2026";
+export const DEMO_PASSWORD =
+  process.env.SEED_DEMO_PASSWORD?.trim() || "HfDemo!2026#Sep9";
 
 export async function main(): Promise<void> {
   const passwordHash = await hashPassword(DEMO_PASSWORD);

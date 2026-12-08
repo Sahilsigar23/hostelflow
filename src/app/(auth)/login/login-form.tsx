@@ -17,33 +17,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-const DEMO_ACCOUNTS = [
-  {
-    label: "Owner",
-    email: "owner@aaravresidency.in",
-    note: "Full portfolio (2 properties)",
-  },
-  {
-    label: "Admin",
-    email: "admin@aaravresidency.in",
-    note: "Koramangala PG only",
-  },
-  {
-    label: "Accountant",
-    email: "accountant@aaravresidency.in",
-    note: "Billing & ledger",
-  },
-  {
-    label: "Maintenance",
-    email: "maintenance@aaravresidency.in",
-    note: "Assigned repairs only",
-  },
-  {
-    label: "Resident",
-    email: "resident1@aaravresidency.in",
-    note: "Self-service portal",
-  },
-];
+import type { DemoAccountOption } from "@/lib/auth/demo-config";
+
+interface LoginFormProps {
+  demoAccounts?: DemoAccountOption[];
+  demoPassword?: string;
+}
 
 const INITIAL_STATE: AuthActionState = {};
 
@@ -60,7 +39,7 @@ function InvitedNotice() {
   );
 }
 
-export function LoginForm() {
+export function LoginForm({ demoAccounts, demoPassword }: LoginFormProps) {
   const [state, formAction, isPending] = useActionState(
     loginAction,
     INITIAL_STATE,
@@ -69,8 +48,9 @@ export function LoginForm() {
   const [password, setPassword] = useState("");
 
   function fillDemo(demoEmail: string) {
+    if (!demoPassword) return;
     setEmail(demoEmail);
-    setPassword("HostelFlow#2026");
+    setPassword(demoPassword);
   }
 
   return (
@@ -106,10 +86,20 @@ export function LoginForm() {
               <div
                 role="alert"
                 data-testid="auth-error"
-                className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
+                className="flex flex-col gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
               >
-                <ShieldAlert className="mt-0.5 size-4 shrink-0" />
-                <span>{state.error}</span>
+                <div className="flex items-start gap-2">
+                  <ShieldAlert className="mt-0.5 size-4 shrink-0" />
+                  <span>{state.error}</span>
+                </div>
+                {state.unverifiedEmail ? (
+                  <Link
+                    href={`/verify-email?pending=1&email=${encodeURIComponent(state.unverifiedEmail)}`}
+                    className="ml-6 text-xs font-semibold underline"
+                  >
+                    Resend verification email
+                  </Link>
+                ) : null}
               </div>
             ) : null}
 
@@ -173,35 +163,37 @@ export function LoginForm() {
         </CardFooter>
       </Card>
 
-      <Card className="rounded-[1.5rem] border-border/70 bg-white/70 shadow-md shadow-[#242343]/5">
-        <CardHeader className="pb-3">
-          <div className="flex items-center gap-2">
-            <KeyRound className="size-4 text-primary" />
-            <CardTitle className="text-sm">Demo accounts</CardTitle>
-          </div>
-          <CardDescription className="text-xs">
-            Click a role below to fill credentials for Aarav Residency (seeded
-            demo data).
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-          {DEMO_ACCOUNTS.map((account) => (
-            <button
-              key={account.email}
-              type="button"
-              onClick={() => fillDemo(account.email)}
-              className="flex min-h-14 flex-col justify-center rounded-xl border border-border/70 bg-white/80 px-3 py-2 text-left transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:bg-primary/[0.04] hover:shadow-sm"
-            >
-              <span className="text-xs font-semibold text-foreground">
-                {account.label}
-              </span>
-              <span className="text-[11px] text-muted-foreground">
-                {account.note}
-              </span>
-            </button>
-          ))}
-        </CardContent>
-      </Card>
+      {demoAccounts && demoAccounts.length > 0 && demoPassword ? (
+        <Card className="rounded-[1.5rem] border-border/70 bg-white/70 shadow-md shadow-[#242343]/5">
+          <CardHeader className="pb-3">
+            <div className="flex items-center gap-2">
+              <KeyRound className="size-4 text-primary" />
+              <CardTitle className="text-sm">Demo accounts</CardTitle>
+            </div>
+            <CardDescription className="text-xs">
+              Click a role below to fill credentials for Aarav Residency (local
+              non-production demo data).
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+            {demoAccounts.map((account) => (
+              <button
+                key={account.email}
+                type="button"
+                onClick={() => fillDemo(account.email)}
+                className="flex min-h-14 flex-col justify-center rounded-xl border border-border/70 bg-white/80 px-3 py-2 text-left transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:bg-primary/[0.04] hover:shadow-sm"
+              >
+                <span className="text-xs font-semibold text-foreground">
+                  {account.label}
+                </span>
+                <span className="text-[11px] text-muted-foreground">
+                  {account.note}
+                </span>
+              </button>
+            ))}
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   );
 }
