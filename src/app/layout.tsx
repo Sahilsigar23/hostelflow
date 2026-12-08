@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Fraunces, Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import type { ReactNode } from "react";
 import "./globals.css";
 
 const sans = Plus_Jakarta_Sans({
@@ -23,7 +24,9 @@ export const metadata: Metadata = {
     "Multi-tenant Hostel & PG operations platform with bed allocation, recurring INR billing, append-only ledgers, maintenance workflows, and a resident self-service portal.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({
+  children,
+}: Readonly<{ children: ReactNode }>) {
   return (
     <html
       lang="en"

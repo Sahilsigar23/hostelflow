@@ -69,8 +69,10 @@ jobs:
       - name: Run ESLint
         run: npm run lint
 
-      - name: Run TypeScript typecheck
-        run: npm run typecheck
+      - name: Generate Next.js route types and run TypeScript typecheck
+        run: |
+          npx next typegen
+          npm run typecheck
 
       - name: Run Vitest unit suite
         run: npm run test
