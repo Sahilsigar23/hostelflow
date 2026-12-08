@@ -145,6 +145,9 @@ export async function signupAction(
       pending: "1",
       email: parsed.data.email,
     });
+    if (!created.emailDelivered && created.emailDeliveryError) {
+      query.set("delivery", "failed");
+    }
     if (
       created.verificationPreviewUrl &&
       process.env.NODE_ENV !== "production"
@@ -175,10 +178,15 @@ export async function resendVerificationAction(
   }
 
   const res = await resendEmailVerification(email);
+  if (res.sent && !res.delivered && res.error) {
+    return {
+      error:
+        "We generated a fresh verification token, but the email provider could not deliver it right now. Please try again in a moment.",
+    };
+  }
   return {
-    success: res.sent
-      ? "If that account exists and is unverified, a new verification link has been issued."
-      : "If that account exists and is unverified, a new verification link has been issued.",
+    success:
+      "If that account exists and is unverified, a new verification link has been issued.",
     previewUrl:
       process.env.NODE_ENV !== "production" ? res.previewUrl : undefined,
   };

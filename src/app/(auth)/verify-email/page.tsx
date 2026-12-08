@@ -25,6 +25,7 @@ async function VerifyEmailContent({
     pending?: string;
     email?: string;
     preview?: string;
+    delivery?: string;
   }>;
 }) {
   const params = await searchParams;
@@ -108,6 +109,13 @@ async function VerifyEmailContent({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        {params.delivery === "failed" ? (
+          <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+            Your workspace was created, but our email provider could not send
+            the verification email just now. Use the button below to request a
+            new verification email.
+          </div>
+        ) : null}
         {params.preview && process.env.NODE_ENV !== "production" ? (
           <div className="break-all rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
             Dev verification link:{" "}
@@ -138,6 +146,7 @@ export default function VerifyEmailPage({
     pending?: string;
     email?: string;
     preview?: string;
+    delivery?: string;
   }>;
 }) {
   return (

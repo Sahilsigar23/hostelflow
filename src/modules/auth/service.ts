@@ -53,6 +53,8 @@ export async function registerOwnerWithOrganization(
   organizationId: string;
   propertyId: string;
   requiresEmailVerification: boolean;
+  emailDelivered: boolean;
+  emailDeliveryError?: string;
   verificationPreviewUrl?: string;
 }> {
   const parsed = signupSchema.parse(input);
@@ -144,18 +146,25 @@ export async function registerOwnerWithOrganization(
   });
 
   let verificationPreviewUrl: string | undefined;
+  let emailDelivered = false;
+  let emailDeliveryError: string | undefined;
+
   if (requiresVerification) {
     const dispatched = await dispatchVerificationEmail({
       to: parsed.email,
       fullName: parsed.fullName,
       rawToken,
     });
+    emailDelivered = dispatched.delivered;
+    emailDeliveryError = dispatched.error;
     verificationPreviewUrl = dispatched.previewUrl;
   }
 
   return {
     ...created,
     requiresEmailVerification: requiresVerification,
+    emailDelivered,
+    emailDeliveryError,
     verificationPreviewUrl,
   };
 }
@@ -215,7 +224,9 @@ export async function verifyEmailToken(rawToken: string): Promise<{
 
 export async function resendEmailVerification(emailInput: string): Promise<{
   sent: boolean;
+  delivered: boolean;
   previewUrl?: string;
+  error?: string;
 }> {
   const email = emailInput.trim().toLowerCase();
   const user = await db.user.findUnique({
@@ -229,7 +240,7 @@ export async function resendEmailVerification(emailInput: string): Promise<{
   });
 
   if (!user || !user.email || user.emailVerified !== null) {
-    return { sent: false };
+    return { sent: false, delivered: false };
   }
 
   const rawToken = crypto.randomBytes(32).toString("hex");
@@ -260,7 +271,12 @@ export async function resendEmailVerification(emailInput: string): Promise<{
     rawToken,
   });
 
-  return { sent: true, previewUrl: dispatched.previewUrl };
+  return {
+    sent: true,
+    delivered: dispatched.delivered,
+    previewUrl: dispatched.previewUrl,
+    error: dispatched.error,
+  };
 }
 
 export async function revokeUserSessions(

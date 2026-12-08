@@ -10,6 +10,7 @@ import { db } from "@/lib/db";
 import {
   hashVerificationToken,
   registerOwnerWithOrganization,
+  resendEmailVerification,
   verifyEmailToken,
 } from "@/modules/auth/service";
 
@@ -37,6 +38,7 @@ function getAuthorize(): AuthorizeFn {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 afterAll(async () => {
@@ -243,5 +245,65 @@ describe("Auth security: rate limiting, progressive lockout, and email verificat
     // Now login succeeds
     const authed = await authorize({ email, password: "VerifyPass#2026" }, req);
     expect(authed).toMatchObject({ id: created.userId, email });
+  });
+
+  test("Expired verification token fails, provider failure degrades gracefully, and resend recovers verification", async () => {
+    vi.stubEnv("REQUIRE_EMAIL_VERIFICATION", "true");
+    vi.stubEnv("RESEND_API_KEY", "re_test_mock_key");
+    vi.stubEnv("EMAIL_FROM", "HostelFlow <onboarding@resend.dev>");
+
+    // Simulate Resend temporary outage during signup
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ message: "Provider temporary error" }), {
+        status: 503,
+        statusText: "Service Unavailable",
+      }),
+    );
+
+    const email = `verify-recover-${Date.now()}@example.in`;
+    const created = await registerOwnerWithOrganization(
+      {
+        fullName: "Resend Recover",
+        email,
+        password: "RecoverPass#2026",
+        organizationName: `Recover Org ${Date.now()}`,
+        mode: "PG",
+        propertyName: "Recover Hostel",
+        city: "Pune",
+        state: "Maharashtra",
+        postalCode: "411001",
+      },
+      { requireEmailVerification: true },
+    );
+    createdOrgIds.push(created.organizationId);
+    createdUserIds.push(created.userId);
+    rateLimitKeysToClean.push(`email:${email}`);
+
+    expect(created.requiresEmailVerification).toBe(true);
+    expect(created.emailDelivered).toBe(false);
+    expect(created.emailDeliveryError).toContain("503");
+
+    // Expired token is rejected
+    const expiredRaw = crypto.randomBytes(32).toString("hex");
+    await db.emailVerificationToken.create({
+      data: {
+        userId: created.userId,
+        tokenHash: hashVerificationToken(expiredRaw),
+        expiresAt: new Date(Date.now() - 60_000),
+      },
+    });
+    await expect(verifyEmailToken(expiredRaw)).rejects.toThrow(/expired/i);
+
+    // Resend recovers when Resend returns 200 OK
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ id: "email_resend_ok" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    const resent = await resendEmailVerification(email);
+    expect(resent.sent).toBe(true);
+    expect(resent.delivered).toBe(true);
   });
 });

@@ -1,7 +1,9 @@
 export interface VerificationEmailDispatchResult {
   delivered: boolean;
   provider: "resend" | "dev-preview";
+  messageId?: string;
   previewUrl?: string;
+  error?: string;
 }
 
 export async function dispatchVerificationEmail(params: {
@@ -18,31 +20,56 @@ export async function dispatchVerificationEmail(params: {
 
   const resendApiKey = process.env.RESEND_API_KEY?.trim();
   const fromEmail =
-    process.env.EMAIL_FROM?.trim() || "HostelFlow <no-reply@hostelflow.in>";
+    process.env.EMAIL_FROM?.trim() || "HostelFlow <onboarding@resend.dev>";
 
   if (resendApiKey) {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${resendApiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: fromEmail,
-        to: [params.to],
-        subject: "Verify your HostelFlow account email",
-        text: `Hi ${params.fullName},\n\nVerify your HostelFlow workspace email by opening:\n${verifyUrl}\n\nThis link expires in 24 hours.\n`,
-      }),
-    });
+    try {
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendApiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: fromEmail,
+          to: [params.to],
+          subject: "Verify your HostelFlow account email",
+          text: `Hi ${params.fullName},\n\nVerify your HostelFlow workspace email by opening:\n${verifyUrl}\n\nThis link expires in 24 hours.\n`,
+        }),
+      });
 
-    if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      throw new Error(
-        `Verification email delivery failed (${res.status}): ${body || res.statusText}`,
+      const payload = (await res.json().catch(() => ({}))) as {
+        id?: string;
+        message?: string;
+      };
+
+      if (!res.ok) {
+        const safeError = `Email delivery failed (${res.status}): ${payload.message || res.statusText || "Provider rejected request"}`;
+        console.warn(`[HostelFlow email] ${safeError} for ${params.to}`);
+        return {
+          delivered: false,
+          provider: "resend",
+          error: safeError,
+        };
+      }
+
+      return {
+        delivered: true,
+        provider: "resend",
+        messageId: payload.id,
+      };
+    } catch (err) {
+      const safeError =
+        err instanceof Error ? err.message : "Email provider unreachable";
+      console.warn(
+        `[HostelFlow email] Resend dispatch error for ${params.to}: ${safeError}`,
       );
+      return {
+        delivered: false,
+        provider: "resend",
+        error: safeError,
+      };
     }
-
-    return { delivered: true, provider: "resend" };
   }
 
   if (process.env.NODE_ENV !== "production") {
@@ -59,5 +86,9 @@ export async function dispatchVerificationEmail(params: {
   console.warn(
     `Verification email provider (RESEND_API_KEY) not configured in production for ${params.to}.`,
   );
-  return { delivered: false, provider: "dev-preview" };
+  return {
+    delivered: false,
+    provider: "dev-preview",
+    error: "Verification email provider not configured.",
+  };
 }

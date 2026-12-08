@@ -33,8 +33,8 @@ Set the environment variables in `.env` (never commit `.env`):
 - `AUTH_SECRET` — Random 32+ byte secret (`openssl rand -base64 32`)
 - `AUTH_URL` — App base URL for Auth.js v5 (`http://localhost:3000` locally)
 - `ENABLE_DEMO_LOGIN` — `"true"` for local/non-production demo shortcuts; keep `"false"` in production
-- `REQUIRE_EMAIL_VERIFICATION` — Set `"true"` once `RESEND_API_KEY` and a verified `EMAIL_FROM` sender are configured and tested; keep `"false"` until Resend delivery is active
-- `RESEND_API_KEY` / `EMAIL_FROM` — Resend API credentials for verification email delivery (`HostelFlow <no-reply@your-verified-domain>`)
+- `REQUIRE_EMAIL_VERIFICATION` — Optional (`"false"` by default); set `"true"` only if `RESEND_API_KEY` and a verified `EMAIL_FROM` sender are configured and mandatory email verification is desired
+- `RESEND_API_KEY` / `EMAIL_FROM` — Optional Resend API credentials (`RESEND_API_KEY` unset means email verification stays optional and non-blocking)
 
 If branching or isolating a database in Neon, ensure `DATABASE_URL` and `DIRECT_URL` point to your target branch/database before migrating:
 
@@ -77,7 +77,7 @@ All seeded accounts use the password configured in `SEED_DEMO_PASSWORD` when run
 ## Product Disclosures (MVP Scope & External Services)
 
 - **Plan Tier & Bed Quotas (FR-17)**: Organization plan labels (`FREE`, `STARTER`, `PROFESSIONAL`) and `bedQuota` capacity enforcement are enforced on the server inside PostgreSQL. Automated SaaS subscription checkout, paid upgrades, renewals, and external billing webhooks are **not** implemented in this release.
-- **In-App Notifications Only (FR-13)**: Property announcements and rent reminder alerts are stored and displayed in-app only (`/announcements`, `/portal/notices`, and resident `Notification` inbox). External SMS and WhatsApp messaging channels are **not** integrated. Verification emails dispatch via Resend (`RESEND_API_KEY` + `EMAIL_FROM`) when configured, or log a dev preview link in local development.
+- **In-App Notifications Only (FR-13) & Optional Email Verification**: Property announcements and rent reminder alerts are stored and displayed in-app only (`/announcements`, `/portal/notices`, and resident `Notification` inbox). External SMS and WhatsApp messaging channels are **not** integrated. Verification email tokens (`/verify-email`) are implemented and available optionally via Resend (`RESEND_API_KEY` + `EMAIL_FROM`) when `REQUIRE_EMAIL_VERIFICATION="true"`, and remain non-blocking (`REQUIRE_EMAIL_VERIFICATION="false"`) when Resend is unconfigured.
 - **Payment Recording**: Rent receipts and security deposits are recorded and reconciled internally with idempotency keys and maker-checker settlement controls; there is no live payment gateway checkout.
 
 ## Vercel + Neon Deployment Checklist
@@ -87,7 +87,7 @@ All seeded accounts use the password configured in `SEED_DEMO_PASSWORD` when run
 3. Import the GitHub repository into Vercel:
    - Framework Preset: **Next.js**
    - Build Command: `npx prisma generate && npm run build`
-   - Environment Variables (Production-only DB secrets): `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`, `AUTH_URL` (`https://hostelflow-one.vercel.app`), `ENABLE_DEMO_LOGIN="false"`, `RESEND_API_KEY`, `EMAIL_FROM`, and `REQUIRE_EMAIL_VERIFICATION="true"` (only after Resend delivery is configured and verified).
+   - Environment Variables (Production-only DB secrets): `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`, `AUTH_URL` (`https://hostelflow-one.vercel.app`), `ENABLE_DEMO_LOGIN="false"`, and `REQUIRE_EMAIL_VERIFICATION="false"` (optional `RESEND_API_KEY` + `EMAIL_FROM` only required if enabling `REQUIRE_EMAIL_VERIFICATION="true"`).
 4. Deploy and verify `GET /api/health` returns `200 OK` and role-based login redirects cleanly to `/overview` and `/portal`.
 
 ## Documentation
