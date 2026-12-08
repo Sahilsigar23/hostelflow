@@ -61,22 +61,22 @@ All seeded accounts use the password configured in `SEED_DEMO_PASSWORD` when run
 
 ## Scripts
 
-| Command                    | Purpose                                |
-| -------------------------- | -------------------------------------- |
-| `npm run dev`              | Start Next.js dev server               |
-| `npm run build`            | Run production build (`next build`)    |
-| `npm run lint`             | Run ESLint                                 |
-| `npm run format`           | Format codebase with Prettier              |
-| `npm run format:check`     | Check Prettier formatting                  |
-| `npm run typecheck`        | Run TypeScript (`tsc --noEmit`)            |
-| `npm run test`             | Run Vitest unit tests (`tests/unit`)       |
-| `npm run test:integration` | Run Vitest DB/RBAC integration tests       |
-| `npm run test:e2e`         | Run Playwright E2E suite (`tests/e2e`)     |
-| `npm run db:validate`      | Validate `prisma/schema.prisma`            |
-| `npm run db:generate`      | Generate Prisma Client                     |
-| `npm run db:seed`          | Seed demo organization and accounts        |
+| Command                    | Purpose                                      |
+| -------------------------- | -------------------------------------------- |
+| `npm run dev`              | Start Next.js dev server                     |
+| `npm run build`            | Run production build (`next build`)          |
+| `npm run lint`             | Run ESLint                                   |
+| `npm run format`           | Format codebase with Prettier                |
+| `npm run format:check`     | Check Prettier formatting                    |
+| `npm run typecheck`        | Run TypeScript (`tsc --noEmit`)              |
+| `npm run test`             | Run Vitest unit tests (`tests/unit`)         |
+| `npm run test:integration` | Run Vitest DB/RBAC integration tests         |
+| `npm run test:e2e`         | Run Playwright E2E suite (`tests/e2e`)       |
+| `npm run db:validate`      | Validate `prisma/schema.prisma`              |
+| `npm run db:generate`      | Generate Prisma Client                       |
+| `npm run db:seed`          | Seed demo organization and accounts          |
 | `npm run db:migrate:test`  | Apply Prisma migrations on `hostelflow_test` |
-| `npm run db:seed:test`     | Seed `hostelflow_test` via `jiti`          |
+| `npm run db:seed:test`     | Seed `hostelflow_test` via `jiti`            |
 
 ## Product Disclosures (MVP Scope & External Services)
 

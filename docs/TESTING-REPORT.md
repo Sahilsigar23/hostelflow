@@ -7,20 +7,20 @@
 
 ## Executed Verification Summary
 
-| Check                              | Exact Command                                                  | Outcome           | Scope & Observed Counts                                                                                             |
-| ---------------------------------- | -------------------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Code Formatting                    | `npm run format:check`                                         | Passed (`EXIT=0`) | `prettier --check .` (0 formatting warnings on `8c60788`)                                                           |
-| ESLint                             | `npm run lint`                                                 | Passed (`EXIT=0`) | `eslint .` (0 errors, 0 warnings on `8c60788`)                                                                      |
-| TypeScript Strict Check            | `npm run typecheck`                                            | Passed (`EXIT=0`) | `tsc --noEmit` (0 errors on `8c60788`)                                                                              |
-| Prisma Schema Validation           | `npm run db:validate`                                          | Passed (`EXIT=0`) | `prisma validate` (`prisma/schema.prisma`: **40 models**, **20 enums**)                                             |
-| Test Database Migrations           | `node scripts/run-with-test-env.mjs npx prisma migrate status` | Passed (`EXIT=0`) | `6` migrations applied cleanly on `hostelflow_test`                                                                 |
-| Production Build                   | `npm run build`                                                | Passed (`EXIT=0`) | `next build` (Next.js 16.5.0 Turbopack, `37/37` routes compiled/generated)                                          |
-| Vitest Unit Suite                  | `npm run test`                                                 | Passed (`EXIT=0`) | **15 test files, 41 / 41 tests passed** (`2.73s`)                                                                   |
-| Vitest Integration Suite           | `npm run test:integration`                                     | Passed (`EXIT=0`) | **9 test files, 29 / 29 tests passed** on `hostelflow_test` (`606.47s`)                                             |
-| Playwright E2E Suite (Run 1)       | `npm run test:e2e`                                             | Passed (`EXIT=0`) | **8 spec files, 16 / 16 tests passed** against `127.0.0.1:3001` (`6.8m`)                                            |
-| Playwright E2E Suite (Run 2)       | `npm run test:e2e`                                             | Passed (`EXIT=0`) | **8 spec files, 16 / 16 tests passed** against `127.0.0.1:3001` (`6.7m`)                                            |
-| GitHub Actions CI (`8c60788`)      | Workflow `CI`                                                  | Passed            | Commit [`8c60788`](https://github.com/Sahilsigar23/hostelflow/actions/runs/48119606292) passed full Postgres 16 CI  |
-| Live Production Read-Only Checks   | HTTP `GET` checks vs `https://hostelflow-one.vercel.app`       | Passed            | Deployment `dpl_BLXY8S2ZpBvYSH6wquH1tLeH7waY` (`READY`): `/api/health` 200, security headers active, `/api/*` 401   |
+| Check                            | Exact Command                                                  | Outcome           | Scope & Observed Counts                                                                                            |
+| -------------------------------- | -------------------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Code Formatting                  | `npm run format:check`                                         | Passed (`EXIT=0`) | `prettier --check .` (0 formatting warnings on `8c60788`)                                                          |
+| ESLint                           | `npm run lint`                                                 | Passed (`EXIT=0`) | `eslint .` (0 errors, 0 warnings on `8c60788`)                                                                     |
+| TypeScript Strict Check          | `npm run typecheck`                                            | Passed (`EXIT=0`) | `tsc --noEmit` (0 errors on `8c60788`)                                                                             |
+| Prisma Schema Validation         | `npm run db:validate`                                          | Passed (`EXIT=0`) | `prisma validate` (`prisma/schema.prisma`: **40 models**, **20 enums**)                                            |
+| Test Database Migrations         | `node scripts/run-with-test-env.mjs npx prisma migrate status` | Passed (`EXIT=0`) | `6` migrations applied cleanly on `hostelflow_test`                                                                |
+| Production Build                 | `npm run build`                                                | Passed (`EXIT=0`) | `next build` (Next.js 16.5.0 Turbopack, `37/37` routes compiled/generated)                                         |
+| Vitest Unit Suite                | `npm run test`                                                 | Passed (`EXIT=0`) | **15 test files, 41 / 41 tests passed** (`2.73s`)                                                                  |
+| Vitest Integration Suite         | `npm run test:integration`                                     | Passed (`EXIT=0`) | **9 test files, 29 / 29 tests passed** on `hostelflow_test` (`606.47s`)                                            |
+| Playwright E2E Suite (Run 1)     | `npm run test:e2e`                                             | Passed (`EXIT=0`) | **8 spec files, 16 / 16 tests passed** against `127.0.0.1:3001` (`6.8m`)                                           |
+| Playwright E2E Suite (Run 2)     | `npm run test:e2e`                                             | Passed (`EXIT=0`) | **8 spec files, 16 / 16 tests passed** against `127.0.0.1:3001` (`6.7m`)                                           |
+| GitHub Actions CI (`8c60788`)    | Workflow `CI`                                                  | Passed            | Commit [`8c60788`](https://github.com/Sahilsigar23/hostelflow/actions/runs/48119606292) passed full Postgres 16 CI |
+| Live Production Read-Only Checks | HTTP `GET` checks vs `https://hostelflow-one.vercel.app`       | Passed            | Deployment `dpl_BLXY8S2ZpBvYSH6wquH1tLeH7waY` (`READY`): `/api/health` 200, security headers active, `/api/*` 401  |
 
 ## Unit Test Coverage (`npm run test` — 15 files, 41 tests)
 
